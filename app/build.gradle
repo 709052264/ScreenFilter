@@ -3,11 +3,17 @@ apply plugin: 'kotlin-android'
 apply plugin: 'kotlin-android-extensions'
 android {
     signingConfigs {
-        omarea_Signing {
-            keyAlias 'omarea.com'
-            keyPassword 'asdf1234'
-            storeFile file('D:/omoarea.jks')
-            storePassword 'asdf1234'
+        // 正式版签名:由 CI 通过环境变量传入(见 .github/workflows/Build_APK.yaml)。
+        // 本地没有设置 KEYSTORE_PATH 时不签名,debug 构建不受影响。
+        release {
+            def keystorePath = System.getenv("KEYSTORE_PATH")
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storeType(System.getenv("KEYSTORE_TYPE") ?: "jks")
+                storePassword System.getenv("KEY_STORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
         }
     }
     compileSdkVersion 28
@@ -22,6 +28,9 @@ android {
     }
     buildTypes {
         release {
+            if (System.getenv("KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
             shrinkResources true
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

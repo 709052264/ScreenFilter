@@ -14,7 +14,9 @@
   3. app/src/main/java/com/omarea/filter/SampleData.kt   新增 exportJson / checkImportJson / importJson
   4. app/src/main/java/com/omarea/filter/SampleEditActivity.kt  按钮点击、文件选择、导入导出逻辑
   5. build.gradle(根目录)                            在 jcenter() 前加 mavenCentral()(jcenter 已停止维护,防止依赖下载失败)
-  6. .github/workflows/Build_APK.yaml               换成能编译这个老项目的 GitHub Actions 工作流
+  6. app/build.gradle                                 把指向 D:/omoarea.jks 的旧签名配置(在 Linux 上会让构建失败)
+                                                      换成从环境变量读取的正式版签名配置,release 构建自动使用
+  7. .github/workflows/Build_APK.yaml               换成能编译这个老项目、并支持正式版签名的 GitHub Actions 工作流
 
 可重复运行:已经改过的地方会自动跳过。想撤销:git checkout -- .
 """
@@ -30,6 +32,7 @@ F_LAYOUT = ROOT / "app/src/main/res/layout/activity_sample_edit.xml"
 F_DATA = ROOT / "app/src/main/java/com/omarea/filter/SampleData.kt"
 F_ACT = ROOT / "app/src/main/java/com/omarea/filter/SampleEditActivity.kt"
 F_ROOT_GRADLE = ROOT / "build.gradle"
+F_APP_GRADLE = ROOT / "app/build.gradle"
 F_WORKFLOW = ROOT / ".github/workflows/Build_APK.yaml"
 
 
@@ -314,14 +317,65 @@ def patch_root_gradle(text: str):
     return re.sub(r"^([ \t]*)jcenter\(\)[ \t]*$", r"\1mavenCentral()\n\1jcenter()", text, flags=re.M)
 
 
-# ---------------------------------------------------------------- 6. 工作流
+# ---------------------------------------------------------------- 6. app/build.gradle 正式版签名
+OLD_SIGNING_RE = re.compile(r"^([ \t]*)signingConfigs\s*\{[^{}]*\{[^{}]*\}\s*\}[ \t]*\n", re.M)
+
+SIGNING_BLOCK = r"""signingConfigs {
+    // 正式版签名:由 CI 通过环境变量传入(见 .github/workflows/Build_APK.yaml)。
+    // 本地没有设置 KEYSTORE_PATH 时不签名,debug 构建不受影响。
+    release {
+        def keystorePath = System.getenv("KEYSTORE_PATH")
+        if (keystorePath) {
+            storeFile file(keystorePath)
+            storeType(System.getenv("KEYSTORE_TYPE") ?: "jks")
+            storePassword System.getenv("KEY_STORE_PASSWORD")
+            keyAlias System.getenv("KEY_ALIAS")
+            keyPassword System.getenv("KEY_PASSWORD")
+        }
+    }
+}
+"""
+
+RELEASE_USE = r"""if (System.getenv("KEYSTORE_PATH")) {
+    signingConfig signingConfigs.release
+}
+"""
+
+
+def indent_block(block: str, ind: str) -> str:
+    return "".join((ind + line if line.strip() else line) for line in block.splitlines(True))
+
+
+def patch_app_gradle(text: str):
+    if "KEYSTORE_PATH" in text:
+        return None
+    m = OLD_SIGNING_RE.search(text)
+    if not m:
+        raise PatchError("app/build.gradle:找不到原来的 signingConfigs 块")
+    text = text[:m.start()] + indent_block(SIGNING_BLOCK, m.group(1)) + text[m.end():]
+
+    m2 = re.search(r"buildTypes\s*\{\s*release\s*\{[ \t]*\n([ \t]*)", text)
+    if not m2:
+        raise PatchError("app/build.gradle:找不到 buildTypes { release { 的位置")
+    return text[:m2.start(1)] + indent_block(RELEASE_USE, m2.group(1)) + text[m2.start(1):]
+
+
+# ---------------------------------------------------------------- 7. 工作流
 WORKFLOW = r"""name: Build APK
 
 on:
   push:
     branches: [ master ]
     tags: [ 'v*' ]        # 打 tag(如 v1.0)时自动发布到 Releases
-  workflow_dispatch:       # 允许在 Actions 页面手动点击运行
+  workflow_dispatch:       # 在 Actions 页面手动运行,可以选 release(正式版)或 debug
+    inputs:
+      build_type:
+        description: '构建类型'
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
 
 permissions:
   contents: write          # 仅"打 tag 发布 Release"这一步需要
@@ -329,13 +383,23 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      # 可选:固定的 debug 签名(见下方"稳定签名"步骤)。没设置这个 Secret 也能正常编译。
-      DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # 默认构建正式版(release);只有手动运行并选了 debug 才构建调试版
+      - name: Decide build type
+        id: bt
+        env:
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
+        run: |
+          type=release
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_BUILD_TYPE" = "debug" ]; then
+            type=debug
+          fi
+          echo "Build type: $type"
+          echo "type=$type" >> "$GITHUB_OUTPUT"
 
       # 按项目的 Gradle 版本选 JDK(老 Gradle 跑在太新的 JDK 上会报 Groovy / Java7 初始化错误):
       #   Gradle < 7.0  -> JDK 8
@@ -357,8 +421,6 @@ jobs:
           echo "Gradle '${ver:-unknown}' -> JDK $jdk"
           echo "version=$jdk" >> "$GITHUB_OUTPUT"
 
-      # Gradle 缓存直接用 setup-java 自带的(v4 用的是新缓存服务,不会再报 400)。
-      # 项目的 Gradle 很老,所以不用 setup-gradle,避免它注入的初始化脚本带来兼容问题。
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
@@ -369,50 +431,88 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      # app/build.gradle 里的 signingConfigs 指向 Windows 的 D:/omoarea.jks,
-      # debug / release 构建都没有引用它,但在 CI 上配置它会让整个构建失败。
-      # 所以只在 CI 里临时去掉这一段(不会改动仓库里的文件)。
-      - name: Drop unused signingConfigs block (CI only)
+      # ---------------- 正式版签名 ----------------
+      # 需要在仓库 Settings -> Secrets and variables -> Actions 里添加:
+      #   SIGNING_KEY         keystore 文件的 base64 内容
+      #   KEY_ALIAS           密钥别名
+      #   KEY_STORE_PASSWORD  keystore 密码
+      #   KEY_PASSWORD        密钥密码
+      - name: Prepare release keystore
+        if: steps.bt.outputs.type == 'release'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          python3 - <<'PY'
-          import pathlib, re
-          p = pathlib.Path('app/build.gradle')
-          s = p.read_text(encoding='utf-8')
-          n = re.sub(r'\n[ \t]*signingConfigs\s*\{[^{}]*\{[^{}]*\}\s*\}[ \t]*', '\n', s, count=1)
-          print('signingConfigs block removed' if n != s else 'signingConfigs block not found, nothing changed')
-          p.write_text(n, encoding='utf-8')
-          PY
+          for v in SIGNING_KEY KEY_ALIAS KEY_STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::缺少仓库 Secret: $v(Settings -> Secrets and variables -> Actions)"
+              exit 1
+            fi
+          done
 
-      # 打印实际使用的 Java / Gradle 版本,出问题时方便排查
+          keystore="$RUNNER_TEMP/release.keystore"
+          # 去掉可能混进去的空格 / 换行 / 回车再解码
+          printf '%s' "$SIGNING_KEY" | tr -d ' \r\n' | base64 -d > "$keystore"
+
+          # 自动判断 keystore 类型(新版 keytool 默认生成 PKCS12,老的是 JKS),顺便校验密码和别名
+          type=""
+          for t in PKCS12 JKS; do
+            if keytool -list -keystore "$keystore" -storetype "$t" -storepass:env KEY_STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+              type="$t"
+              break
+            fi
+          done
+          if [ -z "$type" ]; then
+            echo "::error::无法打开 keystore:请检查 SIGNING_KEY 是否是完整的 base64、KEY_ALIAS 和 KEY_STORE_PASSWORD 是否正确"
+            exit 1
+          fi
+          echo "Keystore type: $type"
+          echo "KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_TYPE=$type" >> "$GITHUB_ENV"
+
       - name: Show versions
         run: |
           java -version
           ./gradlew --version
 
-      # 稳定签名:每次 CI 运行都是全新环境,默认会生成一把新的 debug 密钥,
-      # 导致新旧 APK 签名不一致、无法覆盖安装(必须先卸载,数据会丢)。
-      # 设置了 DEBUG_KEYSTORE_BASE64 后,每次都用同一把密钥签名。
-      - name: Restore fixed debug keystore (optional)
-        if: env.DEBUG_KEYSTORE_BASE64 != ''
+      # -x lintVitalRelease:跳过 release 构建自带的 lint 检查,
+      # 避免缺少翻译之类的 lint 问题挡住打包
+      - name: Build release APK
+        if: steps.bt.outputs.type == 'release'
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -x lintVitalRelease --stacktrace
+
+      - name: Verify release APK is signed
+        if: steps.bt.outputs.type == 'release'
         run: |
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          echo "APK: $apk"
+          case "$apk" in
+            *unsigned*) echo "::error::release APK 没有被签名(文件名带 unsigned)"; exit 1 ;;
+          esac
+          keytool -printcert -jarfile "$apk" | head -n 12
 
       - name: Build debug APK
+        if: steps.bt.outputs.type == 'debug'
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ScreenFilter-debug-apk
-          path: '**/build/outputs/apk/debug/*.apk'
+          name: ScreenFilter-${{ steps.bt.outputs.type }}-apk
+          path: 'app/build/outputs/apk/${{ steps.bt.outputs.type }}/*.apk'
           if-no-files-found: error
 
       - name: Publish to GitHub Releases (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.bt.outputs.type == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: '**/build/outputs/apk/debug/*.apk'
+          files: 'app/build/outputs/apk/release/*.apk'
 """
 
 
@@ -426,7 +526,8 @@ def main():
         (F_LAYOUT, patch_layout, "activity_sample_edit.xml"),
         (F_DATA, patch_data, "SampleData.kt"),
         (F_ACT, patch_activity, "SampleEditActivity.kt"),
-        (F_ROOT_GRADLE, patch_root_gradle, "build.gradle"),
+        (F_ROOT_GRADLE, patch_root_gradle, "build.gradle(根目录)"),
+        (F_APP_GRADLE, patch_app_gradle, "app/build.gradle"),
     ]
 
     results = []   # (path, new_text, crlf, label)
