@@ -1,9 +1,6 @@
 name: Build APK
 
-on:
-  push:
-    branches: [ master ]
-    tags: [ 'v*' ]        # 打 tag(如 v1.0)时自动发布到 Releases
+on:   # 打 tag(如 v1.0)时自动发布到 Releases
   workflow_dispatch:       # 允许在 Actions 页面手动点击运行
 
 permissions:
