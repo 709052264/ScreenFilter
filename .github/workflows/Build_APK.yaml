@@ -1,6 +1,6 @@
 name: Build APK
 
-on:   # 打 tag(如 v1.0)时自动发布到 Releases
+on:
   workflow_dispatch:       # 允许在 Actions 页面手动点击运行
 
 permissions:
@@ -17,19 +17,43 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # AGP 8.x 需要 JDK 17;如果项目用的是 AGP 7.x 以下的老版本且编译报 Java 版本错误,
-      # 把 17 改成 11 即可(更老的 AGP 3.x/4.x 用 8)
-      - name: Set up JDK 17
+      # 按项目的 Gradle 版本选 JDK(老 Gradle 跑在太新的 JDK 上会报 Groovy / Java7 初始化错误):
+      #   Gradle < 7.0  -> JDK 8
+      #   Gradle 7.0-7.2 -> JDK 11
+      #   Gradle >= 7.3 -> JDK 17
+      - name: Pick JDK version from Gradle wrapper
+        id: jdk
+        run: |
+          ver=$(sed -n 's/.*gradle-\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' gradle/wrapper/gradle-wrapper.properties 2>/dev/null | head -n1 || true)
+          jdk=17
+          if [ -n "$ver" ]; then
+            major=${ver%%.*}; minor=${ver#*.}
+            if [ "$major" -lt 7 ]; then
+              jdk=8
+            elif [ "$major" -eq 7 ] && [ "$minor" -lt 3 ]; then
+              jdk=11
+            fi
+          fi
+          echo "Gradle '${ver:-unknown}' -> JDK $jdk"
+          echo "version=$jdk" >> "$GITHUB_OUTPUT"
+
+      # Gradle 缓存直接用 setup-java 自带的(v4 用的是新缓存服务,不会再报 400)。
+      # 项目的 Gradle 很老,所以不用 setup-gradle,避免它注入的初始化脚本带来兼容问题。
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
 
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      # 打印实际使用的 Java / Gradle 版本,出问题时方便排查
+      - name: Show versions
+        run: |
+          java -version
+          ./gradlew --version
 
       # 稳定签名:每次 CI 运行都是全新环境,默认会生成一把新的 debug 密钥,
       # 导致新旧 APK 签名不一致、无法覆盖安装(必须先卸载,数据会丢)。
