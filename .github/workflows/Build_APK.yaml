@@ -1,9 +1,6 @@
 name: Build APK
 
 on:
-  push:
-    branches: [ master ]
-    tags: [ 'v*' ]        # 打 tag(如 v1.0)时自动发布到 Releases
   workflow_dispatch:       # 在 Actions 页面手动运行,可以选 release(正式版)或 debug
     inputs:
       build_type:
@@ -148,7 +145,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "v2.${{ github.run_number }}"
+          tag_name: "v2.0.${{ github.run_number }}"
           name: "Screen_Filter_PWM ${{ github.run_number }}"
           target_commitish: ${{ github.sha }}
           files: app/build/outputs/apk/**/*.apk
