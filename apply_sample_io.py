@@ -369,6 +369,20 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # app/build.gradle 里的 signingConfigs 指向 Windows 的 D:/omoarea.jks,
+      # debug / release 构建都没有引用它,但在 CI 上配置它会让整个构建失败。
+      # 所以只在 CI 里临时去掉这一段(不会改动仓库里的文件)。
+      - name: Drop unused signingConfigs block (CI only)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('app/build.gradle')
+          s = p.read_text(encoding='utf-8')
+          n = re.sub(r'\n[ \t]*signingConfigs\s*\{[^{}]*\{[^{}]*\}\s*\}[ \t]*', '\n', s, count=1)
+          print('signingConfigs block removed' if n != s else 'signingConfigs block not found, nothing changed')
+          p.write_text(n, encoding='utf-8')
+          PY
+
       # 打印实际使用的 Java / Gradle 版本,出问题时方便排查
       - name: Show versions
         run: |
