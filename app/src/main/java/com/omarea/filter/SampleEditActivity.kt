@@ -2,6 +2,12 @@ package com.omarea.filter
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
@@ -111,6 +117,10 @@ class SampleEditActivity : AppCompatActivity() {
             })
         }
 
+        // 导入 / 导出样本数据
+        btn_sample_export.setOnClickListener { startSampleExport() }
+        btn_sample_import.setOnClickListener { startSampleImport() }
+
         // 屏幕最低亮度调整
         screen_light_min.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -193,6 +203,82 @@ class SampleEditActivity : AppCompatActivity() {
 
         setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
         filter_color.setOnClickListener { openColorPicker() }
+    }
+
+    // ---------------- 样本数据导入 / 导出(JSON 文件,走系统文件选择器,不需要存储权限) ----------------
+    private val requestSampleExport = 7101
+    private val requestSampleImport = 7102
+
+    private fun startSampleExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "application/json"
+        intent.putExtra(Intent.EXTRA_TITLE, "screenfilter_samples_$stamp.json")
+        startActivityForResult(intent, requestSampleExport)
+    }
+
+    private fun startSampleImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        // 部分文件管理器不会把 .json 标成 application/json,所以放宽类型
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        startActivityForResult(intent, requestSampleImport)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != android.app.Activity.RESULT_OK || uri == null) {
+            return
+        }
+        when (requestCode) {
+            requestSampleExport -> exportSamplesTo(uri)
+            requestSampleImport -> importSamplesFrom(uri)
+        }
+    }
+
+    private fun exportSamplesTo(uri: Uri) {
+        try {
+            val text = GlobalStatus.sampleData!!.exportJson()
+            val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("无法写入所选文件")
+            output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, "样本数据已导出", Toast.LENGTH_SHORT).show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "导出失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importSamplesFrom(uri: Uri) {
+        val text: String = try {
+            val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("无法读取所选文件")
+            input.use { it.readBytes().toString(Charsets.UTF_8) }.trimStart('\uFEFF')
+        } catch (ex: Exception) {
+            Toast.makeText(this, "导入失败:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val count: Int = try {
+            GlobalStatus.sampleData!!.checkImportJson(text)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "文件格式不正确:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        DialogHelper.confirm(this, getString(R.string.sample_import), "文件中有 $count 个样本点。导入会替换当前的全部样本数据(包括自定义),建议先导出备份。是否继续?", {
+            try {
+                GlobalStatus.sampleData!!.importJson(text)
+                GlobalStatus.sampleData!!.saveConfig(applicationContext)
+                hasChange = false
+                updateChart()
+                setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+                Toast.makeText(this@SampleEditActivity, "已导入 $count 个样本点", Toast.LENGTH_SHORT).show()
+            } catch (ex: Exception) {
+                Toast.makeText(this@SampleEditActivity, "导入失败:" + ex.message, Toast.LENGTH_LONG).show()
+            }
+        })
     }
 
     private fun restartFilter() {

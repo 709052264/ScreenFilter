@@ -193,6 +193,34 @@
             </LinearLayout>
 
             <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp">
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_sample_import"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/sample_import"
+                    android:textSize="12dp" />
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_sample_export"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/sample_export"
+                    android:textSize="12dp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:layout_marginBottom="60dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

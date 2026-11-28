@@ -58,6 +58,8 @@
     <string name="sample_edit_applay">使用</string>
     <string name="sample_edit_delete">删除</string>
     <string name="smaple_clear">清空自定义</string>
+    <string name="sample_import">导入样本数据</string>
+    <string name="sample_export">导出样本数据</string>
 
     <string name="dummy_button">Dummy Button</string>
     <string name="guide_center">向导</string>

@@ -110,6 +110,75 @@ class SampleData(private val context: Context) {
         }
     }
 
+    /**
+     * 导出当前的样本数据(包括自定义的)。内容与应用自己保存的配置文件格式一致。
+     */
+    fun exportJson(): String {
+        val sampleConfig = JSONObject()
+        for (sample in samples) {
+            sampleConfig.put(sample.key.toString(), sample.value)
+        }
+        val config = JSONObject()
+        config.putOpt("samples", sampleConfig)
+        config.put("screenMinLight", this.screenMinLight)
+        config.put("filterColor", this.filterColor)
+        return config.toString(2)
+    }
+
+    /**
+     * 解析并校验要导入的 JSON,不会修改现有数据。格式不对时抛出异常。
+     * 返回:(样本点, 屏幕最低亮度, 滤镜颜色)
+     */
+    private fun parseImport(jsonStr: String): Triple<HashMap<Int, Int>, Int, Int> {
+        val jsonObject = JSONObject(jsonStr)
+        val source = jsonObject.optJSONObject("samples")
+                ?: throw IllegalArgumentException("文件里没有 samples 字段,可能不是样本数据文件")
+
+        val newSamples = HashMap<Int, Int>()
+        for (key in source.keys()) {
+            val lux = key.trim().toIntOrNull()
+                    ?: throw IllegalArgumentException("样本点的光照值不是整数:$key")
+            if (lux < 0) {
+                throw IllegalArgumentException("样本点的光照值不能为负数:$key")
+            }
+            val value = source.getInt(key)
+            newSamples.put(lux, value.coerceIn(FilterViewConfig.FILTER_BRIGHTNESS_MIN, FilterViewConfig.FILTER_BRIGHTNESS_MAX))
+        }
+        if (newSamples.size < 2) {
+            throw IllegalArgumentException("至少需要 2 个样本点")
+        }
+
+        var newMinLight = FilterViewConfig.FILTER_BRIGHTNESS_MAX
+        val minLightKey = if (jsonObject.has("screenMinLight")) "screenMinLight" else "screentMinLight"
+        if (jsonObject.has(minLightKey)) {
+            val value = jsonObject.getInt(minLightKey)
+            if (value <= FilterViewConfig.FILTER_BRIGHTNESS_MAX && value >= FilterViewConfig.FILTER_BRIGHTNESS_MIN) {
+                newMinLight = value
+            }
+        }
+        val newColor = if (jsonObject.has("filterColor")) jsonObject.getInt("filterColor") else Color.BLACK
+        return Triple(newSamples, newMinLight, newColor)
+    }
+
+    /**
+     * 检查导入文件是否有效,返回其中的样本点数量。无效时抛出异常。
+     */
+    fun checkImportJson(jsonStr: String): Int {
+        return parseImport(jsonStr).first.size
+    }
+
+    /**
+     * 导入样本数据(替换当前的全部样本、屏幕最低亮度和滤镜颜色)。
+     * 格式不对时抛出异常,此时不会改动现有数据。
+     */
+    fun importJson(jsonStr: String) {
+        val (newSamples, newMinLight, newColor) = parseImport(jsonStr)
+        this.samples.clear()
+        this.samples.putAll(newSamples)
+        this.screenMinLight = newMinLight
+        this.filterColor = newColor
+    }
+
     fun saveConfig(context: Context) {
         val sampleConfig = JSONObject()
         for (sample in samples) {
