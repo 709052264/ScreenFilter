@@ -121,6 +121,10 @@ class SampleEditActivity : AppCompatActivity() {
         btn_sample_export.setOnClickListener { startSampleExport() }
         btn_sample_import.setOnClickListener { startSampleImport() }
 
+        // 备份 / 恢复所有设置
+        btn_backup_all.setOnClickListener { startBackupExport() }
+        btn_restore_all.setOnClickListener { startBackupImport() }
+
         // 屏幕最低亮度调整
         screen_light_min.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -236,6 +240,8 @@ class SampleEditActivity : AppCompatActivity() {
         when (requestCode) {
             requestSampleExport -> exportSamplesTo(uri)
             requestSampleImport -> importSamplesFrom(uri)
+            requestBackupExport -> exportBackupTo(uri)
+            requestBackupImport -> importBackupFrom(uri)
         }
     }
 
@@ -279,6 +285,95 @@ class SampleEditActivity : AppCompatActivity() {
                 Toast.makeText(this@SampleEditActivity, "导入失败:" + ex.message, Toast.LENGTH_LONG).show()
             }
         })
+    }
+
+    // ---------------- 备份 / 恢复所有设置(全部配置项 + 样本数据,一个 JSON 文件) ----------------
+    private val requestBackupExport = 7103
+    private val requestBackupImport = 7104
+
+    private fun startBackupExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "application/json"
+        intent.putExtra(Intent.EXTRA_TITLE, "screenfilter_backup_$stamp.json")
+        startActivityForResult(intent, requestBackupExport)
+    }
+
+    private fun startBackupImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        startActivityForResult(intent, requestBackupImport)
+    }
+
+    private fun readUriText(uri: Uri): String {
+        val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("无法读取所选文件")
+        return input.use { it.readBytes().toString(Charsets.UTF_8) }.trimStart('\uFEFF')
+    }
+
+    private fun exportBackupTo(uri: Uri) {
+        try {
+            val text = SettingsBackup.export(config, GlobalStatus.sampleData!!)
+            val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("无法写入所选文件")
+            output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, "所有设置已备份", Toast.LENGTH_SHORT).show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "备份失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importBackupFrom(uri: Uri) {
+        val text: String = try {
+            readUriText(uri)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "恢复失败:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val counts: Pair<Int, Int> = try {
+            SettingsBackup.check(text, GlobalStatus.sampleData!!)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "文件格式不正确:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        DialogHelper.confirm(this, getString(R.string.restore_all_settings), "文件中有 ${counts.first} 项设置和 ${counts.second} 个样本点。恢复会替换当前的全部设置和样本数据(包括自定义),建议先备份。是否继续?", {
+            restoreBackup(text)
+        })
+    }
+
+    private fun restoreBackup(text: String) {
+        try {
+            val oldAlignStart = config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT)
+            val oldTexture = config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT)
+
+            SettingsBackup.restore(text, config, GlobalStatus.sampleData!!, applicationContext)
+
+            hasChange = false
+            updateChart()
+            setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+
+            // 和手动切换这两个开关时做的事保持一致
+            if (config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT) != oldTexture) {
+                GlobalStatus.filterUpdateTexture?.run()
+            }
+            if (config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT) != oldAlignStart) {
+                restartFilter()
+            }
+
+            // 主界面等页面的开关状态是打开时读取的,关闭应用后重新打开才会显示最新设置
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.restore_all_settings)
+                    .setMessage("恢复完成。为了让所有页面显示最新的设置,应用将关闭,请重新打开。")
+                    .setCancelable(false)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> finishAffinity() }
+                    .show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "恢复失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun restartFilter() {

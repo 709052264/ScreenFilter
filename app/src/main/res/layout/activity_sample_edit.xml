@@ -221,7 +221,6 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_marginBottom="60dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
@@ -236,6 +235,35 @@
                     style="@style/SceneButton"
                     android:layout_width="wrap_content"
                     android:text="@string/smaple_clear"
+                    android:textSize="12dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="60dp"
+                android:orientation="horizontal"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp">
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_backup_all"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/backup_all_settings"
+                    android:textSize="12dp" />
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_restore_all"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/restore_all_settings"
                     android:textSize="12dp" />
             </LinearLayout>
         </LinearLayout>
