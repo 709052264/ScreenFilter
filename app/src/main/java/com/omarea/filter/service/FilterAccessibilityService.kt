@@ -466,43 +466,42 @@ class FilterAccessibilityService : AccessibilityService(), WindowAnalyzer.Compan
      * 计算最近${range}毫秒内的环境光平均数值
      */
     private fun getTimeRangeAvgLux(range: Long): Float {
-        if (lightHistory.size > 0) {
-            // 计算一段时间内的绝对平均亮度(环境光)
-            val currentTime = System.currentTimeMillis()
-            val copy = LinkedList<LightHistory>().apply {
-                addAll(lightHistory)
-
-                // 虚拟一个样本，表示光线传感器最后一次上报数值，并数值保持至今
-                // 这样就可以让样本数据成为可以闭合的区间
-                val virtualSample = lightHistory.last.apply {
-                    time = currentTime
-                }
-                add(virtualSample)
-            }
-
-            var totalLux = 0.0
-            val rangeStart = currentTime - range
-            var lastHistory: LightHistory? = null
-            for (history in copy) {
-                if (history.time > rangeStart) {
-                    if (lastHistory != null) {
-                        val startTime = if (lastHistory.time < rangeStart) rangeStart else lastHistory.time
-                        val endTime = history.time
-                        val lux = lastHistory.lux
-                        totalLux += (lux * (endTime - startTime))
-                    }
-                }
-                lastHistory = history
-            }
-            val absAvgLux = (if (totalLux > 0.0) {
-                (totalLux / range).toFloat()
-            } else {
-                copy.last.lux
-            })
-
-            return absAvgLux
-        } else {
+        // 先复制一份,避免遍历时被改动
+        val copy = ArrayList<LightHistory>(lightHistory)
+        if (copy.isEmpty()) {
             return -1F
+        }
+
+        val currentTime = System.currentTimeMillis()
+        val rangeStart = currentTime - range
+        val lastLux = copy.last().lux
+
+        // 虚拟一个样本,表示光线传感器最后一次上报的数值一直保持到现在,这样样本数据就成了闭合的区间。
+        // 注意:必须新建对象。以前直接修改 lightHistory.last 的 time,会把真实记录的时间改成"现在",
+        // 导致最后一次上报的数值(例如 0)永远没有权重,平均值一直停在倒数第二次的数值上。
+        copy.add(LightHistory().apply {
+            time = currentTime
+            lux = lastLux
+        })
+
+        var totalLux = 0.0
+        // 窗口内实际有数据覆盖的时长(刚开启滤镜时,历史不足整个窗口)
+        var coveredTime = 0L
+        var lastHistory: LightHistory? = null
+        for (history in copy) {
+            if (history.time > rangeStart && lastHistory != null) {
+                val startTime = if (lastHistory.time < rangeStart) rangeStart else lastHistory.time
+                val duration = history.time - startTime
+                totalLux += lastHistory.lux.toDouble() * duration
+                coveredTime += duration
+            }
+            lastHistory = history
+        }
+
+        return if (coveredTime > 0) {
+            (totalLux / coveredTime).toFloat()
+        } else {
+            lastLux
         }
     }
 
