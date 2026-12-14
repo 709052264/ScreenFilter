@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#eee"
+    tools:context=".SampleEditActivity">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="1dp">
+                    <HorizontalScrollView
+                        android:background="#fff"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <FrameLayout
+                            android:layout_width="4000dp"
+                            android:layout_height="400dp">
+                            <com.omarea.filter.SampleDataView
+                                android:id="@+id/sample_chart"
+                                android:layout_width="4000dp"
+                                android:layout_height="400dp" />
+                            <TextView
+                                style="@style/option_title"
+                                android:paddingTop="25dp"
+                                android:layout_marginStart="35dp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sample_chart" />
+                        </FrameLayout>
+                    </HorizontalScrollView>
+            </LinearLayout>
+
+            <LinearLayout
+                android:background="#fff"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <TextView
+                    style="@style/option_desc"
+                    android:text="@string/sample_desc" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:background="@drawable/card_bg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:layout_marginLeft="16dp"
+                android:layout_marginRight="16dp"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/option_title"
+                    android:text="@string/screen_min_light" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_height="wrap_content">
+                        <ImageButton
+                            android:id="@+id/screen_light_minus"
+                            android:gravity="center"
+                            android:layout_width="25dp"
+                            android:layout_height="25dp"
+                            android:background="@android:color/transparent"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/minus"
+                            android:layout_marginEnd="10dp"
+                            android:textColor="@color/colorPrimary" />
+                        <SeekBar
+                            android:id="@+id/screen_light_min"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_height="wrap_content"
+                            android:max="1000"
+                            android:min="0"
+                            android:progress="1000" />
+
+                        <ImageButton
+                            android:layout_marginStart="10dp"
+                            android:id="@+id/screen_light_plus"
+                            android:gravity="center"
+                            android:layout_width="25dp"
+                            android:layout_height="25dp"
+                            android:background="@android:color/transparent"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/plus"
+                            android:textColor="@color/colorPrimary" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:text="100"
+                        android:id="@+id/screen_light_min_ratio"
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:gravity="end" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="%" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_marginTop="10dp"
+                    style="@style/option_desc"
+                    android:text="@string/screen_min_light_desc" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:background="@drawable/card_bg"
+                android:layout_marginLeft="16dp"
+                android:layout_marginRight="16dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_width="match_parent"
+                android:layout_marginTop="4dp"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    style="@style/option_title"
+                    android:layout_margin="0dp"
+                    android:text="滤镜颜色" />
+
+                <Button
+                    android:layout_marginLeft="20dp"
+                    android:id="@+id/filter_color"
+                    style="@style/btn_color_picker" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="16dp"
+                android:layout_marginRight="16dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/card_bg"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <Switch
+                    android:id="@+id/filter_align_start"
+                    style="@style/option_title"
+                    android:text="@string/filter_align_start" />
+
+                <TextView
+                    style="@style/option_desc"
+                    android:text="@string/filter_align_start_desc" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="16dp"
+                android:layout_marginRight="16dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/card_bg"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <Switch
+                    android:id="@+id/filter_texture"
+                    style="@style/option_title"
+                    android:text="@string/filter_texture" />
+
+                <TextView
+                    style="@style/option_desc"
+                    android:text="@string/filter_texture_desc" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp">
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_sample_import"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/sample_import"
+                    android:textSize="12dp" />
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_sample_export"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/sample_export"
+                    android:textSize="12dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp">
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/smaple_clear"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/smaple_clear"
+                    android:textSize="12dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="60dp"
+                android:orientation="horizontal"
+                android:paddingLeft="5dp"
+                android:paddingRight="5dp">
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_backup_all"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/backup_all_settings"
+                    android:textSize="12dp" />
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_restore_all"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="@string/restore_all_settings"
+                    android:textSize="12dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/smaple_add"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="right|bottom"
+        android:layout_margin="20dp"
+        android:src="@drawable/add" />
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

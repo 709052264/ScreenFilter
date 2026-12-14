@@ -1,0 +1,576 @@
+package com.omarea.filter
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.SeekBar
+import android.widget.SeekBar.OnSeekBarChangeListener
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.omarea.common.model.SelectItem
+import com.omarea.common.ui.DialogHelper
+import com.omarea.common.ui.DialogItemChooserMini
+import com.omarea.filter.common.UITools
+import com.omarea.filter.light.LightSensorManager
+import kotlinx.android.synthetic.main.activity_sample_edit.*
+import kotlinx.android.synthetic.main.content_main.*
+
+class SampleEditActivity : AppCompatActivity() {
+    private var filterPopup: View? = null
+    private var hasChange = false
+    private var alertDialog: DialogHelper.DialogWrap? = null
+    private lateinit var config: SharedPreferences
+    private lateinit var dynamicOptimize: DynamicOptimize
+
+    /**
+     * 获取导航栏高度
+     * @param context
+     * @return
+     */
+    fun getNavBarHeight(): Int {
+        val resourceId: Int
+        val rid = resources.getIdentifier("config_showNavigationBar", "bool", "android")
+        if (rid != 0) {
+            resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+            return resources.getDimensionPixelSize(resourceId)
+        } else {
+            return 0
+        }
+    }
+
+    /**
+     * 获取状态栏高度
+     */
+    fun getStatusHeight(): Int {
+        var result = 0
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resourceId > 0) {
+            result = resources.getDimensionPixelSize(resourceId)
+        }
+        return result
+    }
+
+    private fun filterClose() {
+        GlobalStatus.filterManualBrightness = -1
+        GlobalStatus.filterManualUpdate?.run()
+    }
+
+    private fun filterUpdate(screenBrightness: Int) {
+        GlobalStatus.filterManualBrightness = screenBrightness
+        GlobalStatus.filterManualUpdate?.run()
+    }
+
+    private fun filterUpdateByLux(lux: Float): Int? {
+        DynamicOptimize().optimizedBrightness(lux, config)?.run {
+            GlobalStatus.filterManualBrightness = this
+            GlobalStatus.filterManualUpdate?.run()
+            return this
+        }
+        return null
+    }
+
+    /**
+     * 更新图表
+     */
+    private fun updateChart() {
+        screen_light_min.progress = GlobalStatus.sampleData!!.getScreenMinLight()
+        screen_light_min_ratio.text = (screen_light_min.progress / 10.0).toString()
+        filter_align_start.isChecked = config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT)
+        filter_texture.isChecked = config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT) != 0
+
+        sample_chart.invalidate()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_sample_edit)
+        config = getSharedPreferences(SpfConfig.FILTER_SPF, Context.MODE_PRIVATE)
+        dynamicOptimize = DynamicOptimize()
+
+        // 全屏
+        window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+
+        smaple_add.setOnClickListener {
+            openSampleCreate()
+        }
+        smaple_clear.setOnClickListener {
+            DialogHelper.confirm(this, getString(R.string.smaple_clear), "", {
+                GlobalStatus.sampleData!!.readConfig(true)
+                this.hasChange = true
+                updateChart()
+            })
+        }
+
+        // 导入 / 导出样本数据
+        btn_sample_export.setOnClickListener { startSampleExport() }
+        btn_sample_import.setOnClickListener { startSampleImport() }
+
+        // 备份 / 恢复所有设置
+        btn_backup_all.setOnClickListener { startBackupExport() }
+        btn_restore_all.setOnClickListener { startBackupImport() }
+
+        // 屏幕最低亮度调整
+        screen_light_min.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                var value = progress
+                if (progress < 1) {
+                    value = 1
+                }
+                if (GlobalStatus.sampleData!!.getScreenMinLight() != value) {
+                    GlobalStatus.sampleData!!.setScreenMinLight(value)
+                    hasChange = true
+                }
+                screen_light_min_ratio.text = (value / 10.0).toString()
+            }
+        })
+
+        screen_light_minus.setOnClickListener {
+            if (screen_light_min.progress > 1) {
+                screen_light_min.progress -= 1
+            }
+        }
+
+        screen_light_plus.setOnClickListener {
+            if (screen_light_min.progress < screen_light_min.max - 1) {
+                screen_light_min.progress += 1
+            } else if (screen_light_min.progress < screen_light_min.max) {
+                screen_light_min.progress = screen_light_min.max
+            }
+        }
+
+        filter_align_start.setOnClickListener {
+            val checked = (it as CompoundButton).isChecked
+            config.edit().putBoolean(SpfConfig.FILTER_ALIGN_START, checked).apply()
+
+            restartFilter()
+        }
+
+        filter_texture.setOnClickListener {
+            val checked = (it as CompoundButton).isChecked
+            if (checked) {
+                DialogItemChooserMini.singleChooser(this, resources.getStringArray(R.array.filter_texture_items), 0).setCallback(object : DialogItemChooserMini.Callback {
+                    override fun onConfirm(selected: List<SelectItem>, status: BooleanArray) {
+                        if (status.contains(true)) {
+                            config.edit().putInt(SpfConfig.TEXTURE, status.indexOf(true) + 1).apply()
+                            GlobalStatus.filterUpdateTexture?.run()
+                        } else {
+                            it.isChecked = false
+                        }
+                    }
+
+                    override fun onCancel() {
+                        it.isChecked = false
+                    }
+                }).setTitle(getString(R.string.texture_chooser)).show()
+            } else {
+                config.edit().putInt(SpfConfig.TEXTURE, 0).apply()
+                GlobalStatus.filterUpdateTexture?.run()
+            }
+
+        }
+
+        /*
+        getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), true, object:ContentObserver(Handler()) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                super.onChange(selfChange, uri)
+            }
+        })
+        getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE), true, object:ContentObserver(Handler()) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                super.onChange(selfChange, uri)
+            }
+        })
+        */
+        updateChart()
+
+        setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+        filter_color.setOnClickListener { openColorPicker() }
+    }
+
+    // ---------------- 样本数据导入 / 导出(JSON 文件,走系统文件选择器,不需要存储权限) ----------------
+    private val requestSampleExport = 7101
+    private val requestSampleImport = 7102
+
+    private fun startSampleExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "application/json"
+        intent.putExtra(Intent.EXTRA_TITLE, "screenfilter_samples_$stamp.json")
+        startActivityForResult(intent, requestSampleExport)
+    }
+
+    private fun startSampleImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        // 部分文件管理器不会把 .json 标成 application/json,所以放宽类型
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        startActivityForResult(intent, requestSampleImport)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != android.app.Activity.RESULT_OK || uri == null) {
+            return
+        }
+        when (requestCode) {
+            requestSampleExport -> exportSamplesTo(uri)
+            requestSampleImport -> importSamplesFrom(uri)
+            requestBackupExport -> exportBackupTo(uri)
+            requestBackupImport -> importBackupFrom(uri)
+        }
+    }
+
+    private fun exportSamplesTo(uri: Uri) {
+        try {
+            val text = GlobalStatus.sampleData!!.exportJson()
+            val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("无法写入所选文件")
+            output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, "样本数据已导出", Toast.LENGTH_SHORT).show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "导出失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importSamplesFrom(uri: Uri) {
+        val text: String = try {
+            val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("无法读取所选文件")
+            input.use { it.readBytes().toString(Charsets.UTF_8) }.trimStart('\uFEFF')
+        } catch (ex: Exception) {
+            Toast.makeText(this, "导入失败:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val count: Int = try {
+            GlobalStatus.sampleData!!.checkImportJson(text)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "文件格式不正确:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        DialogHelper.confirm(this, getString(R.string.sample_import), "文件中有 $count 个样本点。导入会替换当前的全部样本数据(包括自定义),建议先导出备份。是否继续?", {
+            try {
+                GlobalStatus.sampleData!!.importJson(text)
+                GlobalStatus.sampleData!!.saveConfig(applicationContext)
+                hasChange = false
+                updateChart()
+                setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+                Toast.makeText(this@SampleEditActivity, "已导入 $count 个样本点", Toast.LENGTH_SHORT).show()
+            } catch (ex: Exception) {
+                Toast.makeText(this@SampleEditActivity, "导入失败:" + ex.message, Toast.LENGTH_LONG).show()
+            }
+        })
+    }
+
+    // ---------------- 备份 / 恢复所有设置(全部配置项 + 样本数据,一个 JSON 文件) ----------------
+    private val requestBackupExport = 7103
+    private val requestBackupImport = 7104
+
+    private fun startBackupExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "application/json"
+        intent.putExtra(Intent.EXTRA_TITLE, "screenfilter_backup_$stamp.json")
+        startActivityForResult(intent, requestBackupExport)
+    }
+
+    private fun startBackupImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        startActivityForResult(intent, requestBackupImport)
+    }
+
+    private fun readUriText(uri: Uri): String {
+        val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("无法读取所选文件")
+        return input.use { it.readBytes().toString(Charsets.UTF_8) }.trimStart('\uFEFF')
+    }
+
+    private fun exportBackupTo(uri: Uri) {
+        try {
+            val text = SettingsBackup.export(config, GlobalStatus.sampleData!!)
+            val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("无法写入所选文件")
+            output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, "所有设置已备份", Toast.LENGTH_SHORT).show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "备份失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importBackupFrom(uri: Uri) {
+        val text: String = try {
+            readUriText(uri)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "恢复失败:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val counts: Pair<Int, Int> = try {
+            SettingsBackup.check(text, GlobalStatus.sampleData!!)
+        } catch (ex: Exception) {
+            Toast.makeText(this, "文件格式不正确:" + ex.message, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        DialogHelper.confirm(this, getString(R.string.restore_all_settings), "文件中有 ${counts.first} 项设置和 ${counts.second} 个样本点。恢复会替换当前的全部设置和样本数据(包括自定义),建议先备份。是否继续?", {
+            restoreBackup(text)
+        })
+    }
+
+    private fun restoreBackup(text: String) {
+        try {
+            val oldAlignStart = config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT)
+            val oldTexture = config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT)
+
+            SettingsBackup.restore(text, config, GlobalStatus.sampleData!!, applicationContext)
+
+            hasChange = false
+            updateChart()
+            setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+
+            // 和手动切换这两个开关时做的事保持一致
+            if (config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT) != oldTexture) {
+                GlobalStatus.filterUpdateTexture?.run()
+            }
+            if (config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT) != oldAlignStart) {
+                restartFilter()
+            }
+
+            // 主界面等页面的开关状态是打开时读取的,关闭应用后重新打开才会显示最新设置
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.restore_all_settings)
+                    .setMessage("恢复完成。为了让所有页面显示最新的设置,应用将关闭,请重新打开。")
+                    .setCancelable(false)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> finishAffinity() }
+                    .show()
+        } catch (ex: Exception) {
+            Toast.makeText(this, "恢复失败:" + ex.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun restartFilter() {
+        GlobalStatus.filterClose?.run()
+        GlobalStatus.filterOpen?.run()
+    }
+
+    override fun onPause() {
+        filterClose()
+        if (hasChange) {
+            GlobalStatus.sampleData!!.saveConfig(applicationContext)
+        }
+        if (alertDialog != null) {
+            alertDialog!!.dismiss()
+        }
+        super.onPause()
+    }
+
+    /**
+     * 选择滤镜颜色
+     */
+    private fun openColorPicker() {
+        val view: View = layoutInflater.inflate(R.layout.filter_color_picker, null)
+        val currentColor: Int = GlobalStatus.sampleData!!.getFilterColor()
+        val alphaBar = view.findViewById<SeekBar>(R.id.color_alpha)
+        val redBar = view.findViewById<SeekBar>(R.id.color_red)
+        val greenBar = view.findViewById<SeekBar>(R.id.color_green)
+        val blueBar = view.findViewById<SeekBar>(R.id.color_blue)
+        val colorPreview = view.findViewById<Button>(R.id.color_preview)
+        alphaBar.progress = Color.alpha(currentColor)
+        redBar.progress = Color.red(currentColor)
+        greenBar.progress = Color.green(currentColor)
+        blueBar.progress = Color.blue(currentColor)
+        colorPreview.setBackgroundColor(currentColor)
+        val listener: OnSeekBarChangeListener = object : OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                val color = Color.argb(alphaBar.progress, redBar.progress, greenBar.progress, blueBar.progress)
+                colorPreview.setBackgroundColor(color)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar) {}
+        }
+        alphaBar.setOnSeekBarChangeListener(listener)
+        redBar.setOnSeekBarChangeListener(listener)
+        greenBar.setOnSeekBarChangeListener(listener)
+        blueBar.setOnSeekBarChangeListener(listener)
+        DialogHelper.confirm(this,
+                getString(R.string.choose_color),
+                "",
+                view,
+                {
+                    val color = Color.argb(alphaBar.progress, redBar.progress, greenBar.progress, blueBar.progress)
+                    GlobalStatus.sampleData!!.setFilterColor(color)
+                    val filterView = filterPopup?.findViewById<FilterView>(R.id.filter_view)
+                    filterView?.setFilterColor(redBar.progress, greenBar.progress, blueBar.progress)
+                    setViewBackground(filter_color, GlobalStatus.sampleData!!.getFilterColor())
+                })
+    }
+
+    protected fun setViewBackground(view: View, color: Int) {
+        val drawable = GradientDrawable()
+        drawable.shape = GradientDrawable.RECTANGLE
+        drawable.gradientType = GradientDrawable.RECTANGLE
+        drawable.cornerRadius = UITools.dp2px(this, 15F).toFloat()
+        drawable.setColor(color)
+        drawable.setStroke(2, -0x777778)
+        view.background = drawable
+    }
+
+    /**
+     * 打开样本创建界面
+     */
+    private fun openSampleCreate() {
+        hasChange = true
+        val dialogView = layoutInflater.inflate(R.layout.sample_edit, null)
+        val lightSensorManager = LightSensorManager()
+        val sampleLuxView = dialogView.findViewById<SeekBar>(R.id.sample_lux)
+        val sampleLuxValueView = dialogView.findViewById<TextView>(R.id.sample_lux_text)
+        val sampleBrightness = dialogView.findViewById<SeekBar>(R.id.sample_brightness)
+        val sampleBrightnessText = dialogView.findViewById<TextView>(R.id.sample_brightness_text)
+        val filterLight = dialogView.findViewById<TextView>(R.id.filter_light)
+        val filterAlpha = dialogView.findViewById<TextView>(R.id.filter_alpha)
+        var currentLux = -1f
+
+        alertDialog = DialogHelper.customDialog(this, dialogView).setCancelable(false)
+
+        dialogView.findViewById<View>(R.id.sample_edit_cancel).setOnClickListener {
+            // GlobalStatus.sampleData!!.removeSample(sampleBrightness.progress)
+            alertDialog!!.dismiss()
+        }
+
+        dialogView.findViewById<View>(R.id.sample_save).setOnClickListener {
+            GlobalStatus.sampleData!!.replaceSample(sampleLuxView.progress, sampleBrightness.progress)
+
+            alertDialog!!.dismiss()
+        }
+        alertDialog!!.setOnDismissListener {
+            lightSensorManager.stop()
+            filterClose()
+            updateChart()
+            alertDialog = null
+        }
+        val currentLuxView = dialogView.findViewById<TextView>(R.id.sample_edit_brightness)
+
+        lightSensorManager.start(this, object : SensorEventListener {
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+            }
+
+            override fun onSensorChanged(event: SensorEvent?) {
+                if (event != null && event.values.size > 0) {
+                    // 获取光线强度
+                    val lux = event.values[0]
+                    currentLuxView.text = String.format("%.1f", lux)
+                    if (currentLux < 0) {
+                        sampleLuxValueView.text = lux.toString()
+                        if (lux > sampleLuxView.max) {
+                            sampleLuxView.max = lux.toInt()
+                        }
+                        sampleLuxView.progress = lux.toInt()
+
+                        filterUpdateByLux(lux)?.run {
+                            sampleBrightness.progress = this
+                            sampleBrightnessText.text = (this / 10.0).toString()
+
+                            filterLight.text = (GlobalStatus.currentFilterBrightness / 10f).toString() + "%"
+                            filterAlpha.text = ((GlobalStatus.currentFilterAlpah * 1000 / FilterViewConfig.FILTER_MAX_ALPHA).toInt() / 10.0).toString() + "%"
+                        }
+                    }
+                    currentLux = lux
+                }
+            }
+        })
+
+        sampleLuxView.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                sampleLuxValueView.text = progress.toString()
+                val sample = GlobalStatus.sampleData!!.getVitualSample(progress)
+                if (sample != null) {
+                    sampleBrightness.progress = sample
+                    sampleBrightnessText.text = (sample / 10.0).toString()
+                }
+            }
+        })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            sampleBrightness.min = 1
+        }
+
+        sampleBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                filterUpdate(progress)
+
+                sampleBrightnessText.text = (progress / 10.0).toString()
+
+                filterLight.text = (GlobalStatus.currentFilterBrightness / 10f).toString() + "%"
+                filterAlpha.text = ((GlobalStatus.currentFilterAlpah * 1000 / FilterViewConfig.FILTER_MAX_ALPHA).toInt() / 10.0).toString() + "%"
+            }
+        })
+        dialogView.findViewById<View>(R.id.sample_edit_applay).setOnClickListener {
+            val lux = Math.round(currentLux)
+            sampleLuxValueView.text = lux.toString()
+            if (lux > sampleLuxView.max) {
+                sampleLuxView.max = (lux + 1)
+            }
+            sampleLuxView.progress = lux
+        }
+        dialogView.findViewById<View>(R.id.sample_edit_minus).setOnClickListener {
+            if (sampleLuxView.progress > 0) {
+                sampleLuxView.progress -= 1
+            }
+        }
+        dialogView.findViewById<View>(R.id.sample_edit_plus).setOnClickListener {
+            if (sampleLuxView.progress < sampleLuxView.max) {
+                sampleLuxView.progress += 1
+            }
+        }
+        dialogView.findViewById<View>(R.id.sample_edit_alpha_minus).setOnClickListener {
+            if (sampleBrightness.progress > 0) {
+                sampleBrightness.progress -= 1
+            }
+        }
+        dialogView.findViewById<View>(R.id.sample_edit_alpha_plus).setOnClickListener {
+            if (sampleBrightness.progress < sampleLuxView.max) {
+                sampleBrightness.progress += 1
+            }
+        }
+    }
+}

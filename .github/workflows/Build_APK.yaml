@@ -1,0 +1,151 @@
+name: Build APK
+
+on:
+  workflow_dispatch:       # 在 Actions 页面手动运行,可以选 release(正式版)或 debug
+    inputs:
+      build_type:
+        description: '构建类型'
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
+
+permissions:
+  contents: write          # 仅"打 tag 发布 Release"这一步需要
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 默认构建正式版(release);只有手动运行并选了 debug 才构建调试版
+      - name: Decide build type
+        id: bt
+        env:
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
+        run: |
+          type=release
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_BUILD_TYPE" = "debug" ]; then
+            type=debug
+          fi
+          echo "Build type: $type"
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+
+      # 按项目的 Gradle 版本选 JDK(老 Gradle 跑在太新的 JDK 上会报 Groovy / Java7 初始化错误):
+      #   Gradle < 7.0  -> JDK 8
+      #   Gradle 7.0-7.2 -> JDK 11
+      #   Gradle >= 7.3 -> JDK 17
+      - name: Pick JDK version from Gradle wrapper
+        id: jdk
+        run: |
+          ver=$(sed -n 's/.*gradle-\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' gradle/wrapper/gradle-wrapper.properties 2>/dev/null | head -n1 || true)
+          jdk=17
+          if [ -n "$ver" ]; then
+            major=${ver%%.*}; minor=${ver#*.}
+            if [ "$major" -lt 7 ]; then
+              jdk=8
+            elif [ "$major" -eq 7 ] && [ "$minor" -lt 3 ]; then
+              jdk=11
+            fi
+          fi
+          echo "Gradle '${ver:-unknown}' -> JDK $jdk"
+          echo "version=$jdk" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      # ---------------- 正式版签名 ----------------
+      # 需要在仓库 Settings -> Secrets and variables -> Actions 里添加:
+      #   SIGNING_KEY         keystore 文件的 base64 内容
+      #   KEY_ALIAS           密钥别名
+      #   KEY_STORE_PASSWORD  keystore 密码
+      #   KEY_PASSWORD        密钥密码
+      - name: Prepare release keystore
+        if: steps.bt.outputs.type == 'release'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for v in SIGNING_KEY KEY_ALIAS KEY_STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::缺少仓库 Secret: $v(Settings -> Secrets and variables -> Actions)"
+              exit 1
+            fi
+          done
+
+          keystore="$RUNNER_TEMP/release.keystore"
+          # 去掉可能混进去的空格 / 换行 / 回车再解码
+          printf '%s' "$SIGNING_KEY" | tr -d ' \r\n' | base64 -d > "$keystore"
+
+          # 自动判断 keystore 类型(新版 keytool 默认生成 PKCS12,老的是 JKS),顺便校验密码和别名
+          type=""
+          for t in PKCS12 JKS; do
+            if keytool -list -keystore "$keystore" -storetype "$t" -storepass:env KEY_STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+              type="$t"
+              break
+            fi
+          done
+          if [ -z "$type" ]; then
+            echo "::error::无法打开 keystore:请检查 SIGNING_KEY 是否是完整的 base64、KEY_ALIAS 和 KEY_STORE_PASSWORD 是否正确"
+            exit 1
+          fi
+          echo "Keystore type: $type"
+          echo "KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_TYPE=$type" >> "$GITHUB_ENV"
+
+      - name: Show versions
+        run: |
+          java -version
+          ./gradlew --version
+
+      # -x lintVitalRelease:跳过 release 构建自带的 lint 检查,
+      # 避免缺少翻译之类的 lint 问题挡住打包
+      - name: Build release APK
+        if: steps.bt.outputs.type == 'release'
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -x lintVitalRelease --stacktrace
+
+      - name: Verify release APK is signed
+        if: steps.bt.outputs.type == 'release'
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          echo "APK: $apk"
+          case "$apk" in
+            *unsigned*) echo "::error::release APK 没有被签名(文件名带 unsigned)"; exit 1 ;;
+          esac
+          keytool -printcert -jarfile "$apk" | head -n 12
+
+      - name: Build debug APK
+        if: steps.bt.outputs.type == 'debug'
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenFilter-${{ steps.bt.outputs.type }}-apk
+          path: 'app/build/outputs/apk/${{ steps.bt.outputs.type }}/*.apk'
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v2.0.${{ github.run_number }}"
+          name: "Screen_Filter_PWM ${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          files: app/build/outputs/apk/**/*.apk
