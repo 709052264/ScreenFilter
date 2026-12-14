@@ -331,7 +331,7 @@ class FilterAccessibilityService : AccessibilityService(), WindowAnalyzer.Compan
             lux = currentLux
         }
 
-        if (lightHistory.size > 100) {
+        if (lightHistory.size > 300) {
             lightHistory.removeFirst()
         }
 
@@ -455,13 +455,17 @@ class FilterAccessibilityService : AccessibilityService(), WindowAnalyzer.Compan
 
                 private var lastValue = -1f
                 override fun run() {
+                    // 平均环境光的时长(秒)可以在"当前样本数据"界面设置,默认 8 秒;
+                    // 定时器每 2 秒触发一次,每隔「时长÷2」次按平均值正常调整一次滤镜
+                    val avgSeconds = AvgLightConfig.getSeconds(config)
+                    val periodTicks = AvgLightConfig.getPeriodTicks(avgSeconds)
                     if (screenOn) {
                         handler.post {
-                            lastValue = smoothLightTimerTick(periodNum != 0, lastValue, if (periodNum != 0) 2000 else 8000) // 取最近10秒内的数据)
+                            lastValue = smoothLightTimerTick(periodNum != 0, lastValue, if (periodNum != 0) 2000 else avgSeconds * 1000L)
                         }
                     }
                     periodNum += 1
-                    periodNum %= 4
+                    periodNum %= periodTicks
                 }
             }, 500, 2000)
         }

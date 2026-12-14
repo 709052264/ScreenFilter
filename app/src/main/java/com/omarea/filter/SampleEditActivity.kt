@@ -125,6 +125,25 @@ class SampleEditActivity : AppCompatActivity() {
         btn_backup_all.setOnClickListener { startBackupExport() }
         btn_restore_all.setOnClickListener { startBackupImport() }
 
+        // 平均环境光时长(秒):滑块 0..28 对应 2..30 秒
+        val avgLightSeconds = AvgLightConfig.getSeconds(config)
+        avg_light_seconds.progress = avgLightSeconds - AvgLightConfig.MIN_SECONDS
+        avg_light_seconds_value.text = "$avgLightSeconds 秒"
+        avg_light_seconds.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                avg_light_seconds_value.text = "${progress + AvgLightConfig.MIN_SECONDS} 秒"
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                if (seekBar != null) {
+                    AvgLightConfig.setSeconds(config, seekBar.progress + AvgLightConfig.MIN_SECONDS)
+                }
+            }
+        })
+
         // 屏幕最低亮度调整
         screen_light_min.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {

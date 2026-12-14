@@ -58,6 +58,8 @@
     <string name="sample_edit_applay">使用</string>
     <string name="sample_edit_delete">删除</string>
     <string name="smaple_clear">清空自定义</string>
+    <string name="avg_light_seconds_title">平均环境光时长</string>
+    <string name="avg_light_seconds_desc">取最近这段时间内的平均环境光来调整滤镜,滤镜也大约每隔这么久按平均值调整一次。时间越长越平稳,但对光线变化的响应越慢(光线突然大幅变亮时仍会较快响应)。默认 8 秒。</string>
     <string name="sample_import">导入样本数据</string>
     <string name="sample_export">导出样本数据</string>
     <string name="backup_all_settings">备份所有设置</string>
