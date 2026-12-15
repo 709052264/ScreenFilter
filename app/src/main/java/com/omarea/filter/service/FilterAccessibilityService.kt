@@ -455,6 +455,10 @@ class FilterAccessibilityService : AccessibilityService(), WindowAnalyzer.Compan
 
                 private var lastValue = -1f
                 override fun run() {
+                    // 夜间模式时间段:到点自动打开 / 关闭夜间模式(只读写设置,开销很小)
+                    if (screenOn && NightScheduleConfig.checkSchedule(config)) {
+                        handler.post { GlobalStatus.filterRefresh?.run() }
+                    }
                     // 平均环境光的时长(秒)可以在"当前样本数据"界面设置,默认 8 秒;
                     // 定时器每 2 秒触发一次,每隔「时长÷2」次按平均值正常调整一次滤镜
                     val avgSeconds = AvgLightConfig.getSeconds(config)

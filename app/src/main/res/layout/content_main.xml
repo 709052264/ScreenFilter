@@ -246,6 +246,84 @@
                         style="@style/option_desc"
                         android:text="@string/dynamic_optimize_desc" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/option_title"
+                        android:text="@string/night_strength_title" />
+
+                    <RelativeLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:gravity="center_vertical">
+
+                        <SeekBar
+                            android:id="@+id/night_strength"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="20"
+                            android:progress="10" />
+
+                        <TextView
+                            android:id="@+id/night_strength_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
+                            android:text="100" />
+                    </RelativeLayout>
+
+                    <TextView
+                        style="@style/option_desc"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/night_strength_desc" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical">
+
+                    <Switch
+                        android:id="@+id/night_schedule_enabled"
+                        style="@style/option_title"
+                        android:text="@string/night_schedule_title" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/night_schedule_start"
+                            style="@style/SceneButton"
+                            android:layout_width="wrap_content"
+                            android:text="开始 23:00"
+                            android:textColor="@color/colorAccent"
+                            android:textSize="12dp" />
+
+                        <Button
+                            android:id="@+id/night_schedule_end"
+                            style="@style/SceneButton"
+                            android:layout_width="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="结束 06:00"
+                            android:textColor="@color/colorAccent"
+                            android:textSize="12dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/option_desc"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/night_schedule_desc" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

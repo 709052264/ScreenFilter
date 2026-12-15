@@ -157,6 +157,47 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // 夜间模式强度(0~200,默认 100 = 和原来一样)
+        val nightStrength = NightScheduleConfig.getStrengthPercent(config)
+        night_strength.progress = nightStrength / 10
+        night_strength_text.text = nightStrength.toString()
+        night_strength.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                night_strength_text.text = (progress * 10).toString()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                NightScheduleConfig.setStrengthPercent(config, (seekBar?.progress ?: 10) * 10)
+                GlobalStatus.filterRefresh?.run()
+            }
+        })
+
+        // 夜间模式时间段:到点自动打开 / 关闭夜间模式
+        night_schedule_enabled.isChecked = NightScheduleConfig.isEnabled(config)
+        night_schedule_start.text = "开始 " + NightScheduleConfig.formatTime(NightScheduleConfig.getStart(config))
+        night_schedule_end.text = "结束 " + NightScheduleConfig.formatTime(NightScheduleConfig.getEnd(config))
+        night_schedule_enabled.setOnClickListener {
+            NightScheduleConfig.setEnabled(config, night_schedule_enabled.isChecked)
+            applyNightSchedule()
+        }
+        night_schedule_start.setOnClickListener {
+            pickNightTime(NightScheduleConfig.getStart(config)) { minutes ->
+                NightScheduleConfig.setStart(config, minutes)
+                night_schedule_start.text = "开始 " + NightScheduleConfig.formatTime(minutes)
+                applyNightSchedule()
+            }
+        }
+        night_schedule_end.setOnClickListener {
+            pickNightTime(NightScheduleConfig.getEnd(config)) { minutes ->
+                NightScheduleConfig.setEnd(config, minutes)
+                night_schedule_end.text = "结束 " + NightScheduleConfig.formatTime(minutes)
+                applyNightSchedule()
+            }
+        }
+
         // 息屏关闭
         lock_off.isChecked = config.getBoolean(SpfConfig.SCREEN_OFF_CLOSE, SpfConfig.SCREEN_OFF_CLOSE_DEFAULT)
         lock_off.setOnClickListener {
@@ -243,6 +284,21 @@ class MainActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
+    // 弹出 24 小时制的时间选择,选好后回调"从 0 点开始的分钟数"
+    private fun pickNightTime(current: Int, onPicked: (Int) -> Unit) {
+        android.app.TimePickerDialog(this, android.app.TimePickerDialog.OnTimeSetListener { _, hour, minute ->
+            onPicked(hour * 60 + minute)
+        }, current / 60, current % 60, true).show()
+    }
+
+    // 立即按时间段判断一次;如果夜间模式的开关因此变化,同步界面并刷新滤镜
+    private fun applyNightSchedule() {
+        if (NightScheduleConfig.checkSchedule(config)) {
+            dynamic_optimize.isChecked = config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)
+            GlobalStatus.filterRefresh?.run()
+        }
+    }
+
     private fun restartFilter() {
         if (GlobalStatus.filterEnabled) {
             GlobalStatus.filterClose?.run()
@@ -277,6 +333,12 @@ class MainActivity : AppCompatActivity() {
             filter_alpha.text = ((GlobalStatus.currentFilterAlpah * 1000 / FilterViewConfig.FILTER_MAX_ALPHA).toInt() / 10.0).toString() + "%"
 
             brightness_offset.progress = config.getInt(SpfConfig.BRIGTHNESS_OFFSET, SpfConfig.BRIGTHNESS_OFFSET_DEFAULT) + (brightness_offset.max / 2)
+
+            // 夜间模式的开关可能被"夜间模式时间段"自动切换:先判断一次,再把界面同步成设置里的状态
+            if (NightScheduleConfig.checkSchedule(config)) {
+                GlobalStatus.filterRefresh?.run()
+            }
+            dynamic_optimize.isChecked = config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)
         }
     }
 
