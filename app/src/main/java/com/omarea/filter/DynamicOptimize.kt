@@ -60,7 +60,12 @@ class DynamicOptimize {
         if (config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)) {
             val dynamicOptimizeLux = config.getFloat(SpfConfig.DYNAMIC_OPTIMIZE_LIMIT, SpfConfig.DYNAMIC_OPTIMIZE_LIMIT_DEFAULT)
             if (luxValue <= dynamicOptimizeLux) {
-                offsetPractical += brightnessOptimization()
+                offsetPractical += if (NightScheduleConfig.isEnabled(config)) {
+                    // 设置了夜间模式时间段:只在这个时间段内生效(最深处的力度和原来的默认曲线一致)
+                    NightScheduleConfig.getOffset(config) * 0.7
+                } else {
+                    brightnessOptimization()
+                }
             }
         }
 

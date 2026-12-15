@@ -144,6 +144,26 @@ class SampleEditActivity : AppCompatActivity() {
             }
         })
 
+        // 夜间模式时间段
+        night_schedule_enabled.isChecked = NightScheduleConfig.isEnabled(config)
+        night_schedule_start.text = "开始 " + NightScheduleConfig.formatTime(NightScheduleConfig.getStart(config))
+        night_schedule_end.text = "结束 " + NightScheduleConfig.formatTime(NightScheduleConfig.getEnd(config))
+        night_schedule_enabled.setOnClickListener {
+            NightScheduleConfig.setEnabled(config, night_schedule_enabled.isChecked)
+        }
+        night_schedule_start.setOnClickListener {
+            pickNightTime(NightScheduleConfig.getStart(config)) { minutes ->
+                NightScheduleConfig.setStart(config, minutes)
+                night_schedule_start.text = "开始 " + NightScheduleConfig.formatTime(minutes)
+            }
+        }
+        night_schedule_end.setOnClickListener {
+            pickNightTime(NightScheduleConfig.getEnd(config)) { minutes ->
+                NightScheduleConfig.setEnd(config, minutes)
+                night_schedule_end.text = "结束 " + NightScheduleConfig.formatTime(minutes)
+            }
+        }
+
         // 屏幕最低亮度调整
         screen_light_min.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -393,6 +413,13 @@ class SampleEditActivity : AppCompatActivity() {
         } catch (ex: Exception) {
             Toast.makeText(this, "恢复失败:" + ex.message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    // 弹出 24 小时制的时间选择,选好后回调"从 0 点开始的分钟数"
+    private fun pickNightTime(current: Int, onPicked: (Int) -> Unit) {
+        android.app.TimePickerDialog(this, android.app.TimePickerDialog.OnTimeSetListener { _, hour, minute ->
+            onPicked(hour * 60 + minute)
+        }, current / 60, current % 60, true).show()
     }
 
     private fun restartFilter() {
