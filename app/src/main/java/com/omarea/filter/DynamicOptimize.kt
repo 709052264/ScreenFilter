@@ -48,6 +48,13 @@ class DynamicOptimize {
         return offsetValue * 0.7
     }
 
+    /**
+     * 夜间曲线在当前时间的压暗幅度(没有压暗时为 0,最深约 0.63),只用于界面显示状态
+     */
+    fun getNightCurveStrength(): Double {
+        return -brightnessOptimization()
+    }
+
     fun optimizedBrightness(lux: Float, config: SharedPreferences): Int? {
         val luxValue = if (lux < 0) 0f else lux
         val optimizedLux = luxOptimization(luxValue)

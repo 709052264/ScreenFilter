@@ -283,6 +283,12 @@
                         style="@style/option_desc"
                         android:layout_marginTop="4dp"
                         android:text="@string/night_strength_desc" />
+
+                    <TextView
+                        android:id="@+id/night_strength_status"
+                        style="@style/option_desc"
+                        android:layout_marginTop="4dp"
+                        android:text="" />
                 </LinearLayout>
 
                 <LinearLayout

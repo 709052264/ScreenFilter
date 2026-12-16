@@ -299,6 +299,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 夜间模式强度现在有没有效果,以及原因:夜间模式的压暗幅度只在特定条件下才不为 0
+    private fun getNightStrengthStatus(): String {
+        if (!config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)) {
+            return "现在:夜间模式开关是关闭的,强度暂时不起作用"
+        }
+        val lux = if (GlobalStatus.avgLux > -1) GlobalStatus.avgLux else GlobalStatus.currentLux
+        val limit = config.getFloat(SpfConfig.DYNAMIC_OPTIMIZE_LIMIT, SpfConfig.DYNAMIC_OPTIMIZE_LIMIT_DEFAULT)
+        if (lux > -1 && lux > limit) {
+            return "现在:光照 " + String.format("%.1f", lux) + " lux 高于夜间模式的光照上限 " + String.format("%.1f", limit) + " lux,暂不生效"
+        }
+        val curve = DynamicOptimize().getNightCurveStrength()
+        if (curve <= 0.0) {
+            return "现在:当前时间不在夜间曲线内(约 20:50 到次日 7:30),强度暂时不起作用"
+        }
+        val strength = NightScheduleConfig.getStrength(config)
+        return "现在:夜间曲线压暗约 " + Math.round(curve * 100) + "%,乘以强度后约 " + Math.round(curve * strength * 100) + "%"
+    }
+
     private fun restartFilter() {
         if (GlobalStatus.filterEnabled) {
             GlobalStatus.filterClose?.run()
@@ -339,6 +357,7 @@ class MainActivity : AppCompatActivity() {
                 GlobalStatus.filterRefresh?.run()
             }
             dynamic_optimize.isChecked = config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)
+            night_strength_status.text = getNightStrengthStatus()
         }
     }
 
