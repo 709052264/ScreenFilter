@@ -309,11 +309,15 @@ class MainActivity : AppCompatActivity() {
         if (lux > -1 && lux > limit) {
             return "现在:光照 " + String.format("%.1f", lux) + " lux 高于夜间模式的光照上限 " + String.format("%.1f", limit) + " lux,暂不生效"
         }
-        val curve = DynamicOptimize().getNightCurveStrength()
+        val strength = NightScheduleConfig.getStrength(config)
+        if (NightScheduleConfig.isEnabled(config)) {
+            // 开启了时间段:整个时间段内固定力度,不再按内置的时间曲线变化
+            return "现在:按时间段固定压暗约 " + Math.round(NightScheduleConfig.FIXED_OFFSET * 100) + "%,乘以强度后约 " + Math.round(NightScheduleConfig.FIXED_OFFSET * strength * 100) + "%"
+        }
+        val curve = DynamicOptimize().getNightCurveStrength(config)
         if (curve <= 0.0) {
             return "现在:当前时间不在夜间曲线内(约 20:50 到次日 7:30),强度暂时不起作用"
         }
-        val strength = NightScheduleConfig.getStrength(config)
         return "现在:夜间曲线压暗约 " + Math.round(curve * 100) + "%,乘以强度后约 " + Math.round(curve * strength * 100) + "%"
     }
 

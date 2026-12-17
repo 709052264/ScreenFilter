@@ -29,6 +29,9 @@ object NightScheduleConfig {
     const val DEFAULT_STRENGTH = 100
     const val MAX_STRENGTH = 200
 
+    // 开启了时间段之后,夜间模式的压暗幅度固定为这个值(和内置夜间曲线最深处一致:0.9 × 0.7)
+    const val FIXED_OFFSET = 0.63
+
     private const val DAY_MINUTES = 24 * 60
 
     fun isEnabled(config: SharedPreferences): Boolean {

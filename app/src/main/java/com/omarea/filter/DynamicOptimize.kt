@@ -49,10 +49,15 @@ class DynamicOptimize {
     }
 
     /**
-     * 夜间曲线在当前时间的压暗幅度(没有压暗时为 0,最深约 0.63),只用于界面显示状态
+     * 夜间模式现在的压暗幅度(没有压暗时为 0):开启了时间段时是固定力度,否则按内置夜间曲线(最深约 0.63)。
+     * 只用于界面显示状态。
      */
-    fun getNightCurveStrength(): Double {
-        return -brightnessOptimization()
+    fun getNightCurveStrength(config: SharedPreferences): Double {
+        return if (NightScheduleConfig.isEnabled(config)) {
+            NightScheduleConfig.FIXED_OFFSET
+        } else {
+            -brightnessOptimization()
+        }
     }
 
     fun optimizedBrightness(lux: Float, config: SharedPreferences): Int? {
@@ -67,7 +72,12 @@ class DynamicOptimize {
         if (config.getBoolean(SpfConfig.DYNAMIC_OPTIMIZE, SpfConfig.DYNAMIC_OPTIMIZE_DEFAULT)) {
             val dynamicOptimizeLux = config.getFloat(SpfConfig.DYNAMIC_OPTIMIZE_LIMIT, SpfConfig.DYNAMIC_OPTIMIZE_LIMIT_DEFAULT)
             if (luxValue <= dynamicOptimizeLux) {
-                offsetPractical += brightnessOptimization() * NightScheduleConfig.getStrength(config)
+                offsetPractical += if (NightScheduleConfig.isEnabled(config)) {
+                    // 开启了时间段:夜间模式的开关就代表"在时间段内",效果在整个时间段内固定,不再按内置的时间曲线变化
+                    -NightScheduleConfig.FIXED_OFFSET * NightScheduleConfig.getStrength(config)
+                } else {
+                    brightnessOptimization() * NightScheduleConfig.getStrength(config)
+                }
             }
         }
 
