@@ -58,7 +58,7 @@
     <string name="sample_edit_applay">使用</string>
     <string name="sample_edit_delete">删除</string>
     <string name="smaple_clear">清空自定义</string>
-    <string name="night_strength_desc">调节夜间模式压暗的幅度,默认 100。没有开启时间段时,在内置夜间曲线(傍晚逐渐加深、凌晨最深、清晨恢复)的基础上乘以这个倍数;开启时间段后,固定为曲线最深处的力度再乘以这个倍数。数值越大夜间越暗,0 表示不压暗。</string>
+    <string name="night_strength_desc">调节夜间模式压暗的幅度,默认 100(和原来一致)。强度按\"夜间模式让滤镜浓度增加的量\"成比例调整:50 是增加量的一半,150 是 1.5 倍,0 表示不压暗。没有开启时间段时,以内置夜间曲线(傍晚逐渐加深、凌晨最深、清晨恢复)为基准;开启时间段后,以曲线最深处的力度为基准。滤镜浓度已接近最大值时,继续调大强度不会再变暗。</string>
     <string name="night_strength_title">夜间模式强度</string>
     <string name="night_schedule_title">按时间段自动开关夜间模式</string>
     <string name="night_schedule_desc">开启后,到开始时间自动打开夜间模式,到结束时间自动关闭,上面的夜间模式开关会同步变化。开启时间段后,夜间模式在整个时间段内保持固定的压暗力度(相当于内置夜间曲线最深处,再乘以强度),不再按内置的时间曲线逐渐变化,所以开始和结束时间就是你设置的时间。只在到点的那一刻切换,时间段内你手动开关的结果会保留到下一个时间点。需要自动亮度处于开启状态。</string>

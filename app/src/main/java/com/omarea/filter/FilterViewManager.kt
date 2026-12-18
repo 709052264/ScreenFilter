@@ -294,8 +294,15 @@ class FilterViewManager(private var context: Context) {
                 hardwareBrightness = filterBrightness
             }
 
-            lastFilterAlpha = filterAlpha
-            filterView!!.setAlpha(filterAlpha)
+            // 夜间模式强度算出的精确浓度,只在它对应的目标亮度上使用(渐变途中的亮度仍按样本曲线)
+            val precise = GlobalStatus.alphaOverride
+            val alpha = if (precise != null && precise.first == brightness && filterBrightness >= FilterViewConfig.FILTER_BRIGHTNESS_MAX) {
+                precise.second
+            } else {
+                filterAlpha
+            }
+            lastFilterAlpha = alpha
+            filterView!!.setAlpha(alpha)
         }
     }
 
