@@ -90,7 +90,7 @@ class SampleEditActivity : AppCompatActivity() {
      */
     private fun updateChart() {
         screen_light_min.progress = GlobalStatus.sampleData!!.getScreenMinLight()
-        screen_light_min_ratio.text = (screen_light_min.progress / 10.0).toString()
+        screen_light_min_ratio.setText((screen_light_min.progress / 10.0).toString())
         filter_align_start.isChecked = config.getBoolean(SpfConfig.FILTER_ALIGN_START, SpfConfig.FILTER_ALIGN_START_DEFAULT)
         filter_texture.isChecked = config.getInt(SpfConfig.TEXTURE, SpfConfig.TEXTURE_DEFAULT) != 0
 
@@ -168,7 +168,7 @@ class SampleEditActivity : AppCompatActivity() {
                     GlobalStatus.sampleData!!.setScreenMinLight(value)
                     hasChange = true
                 }
-                screen_light_min_ratio.text = (value / 10.0).toString()
+                screen_light_min_ratio.setText((value / 10.0).toString())
             }
         })
 
@@ -447,7 +447,7 @@ class SampleEditActivity : AppCompatActivity() {
                 screen_light_min.progress = value
             }
         }
-        screen_light_min_ratio.text = (screen_light_min.progress / 10.0).toString()
+        screen_light_min_ratio.setText((screen_light_min.progress / 10.0).toString())
     }
 
     private fun restartFilter() {
