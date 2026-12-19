@@ -127,6 +127,32 @@ class MainActivity : AppCompatActivity() {
         })
         brightness_offset.progress = config.getInt(SpfConfig.BRIGTHNESS_OFFSET, SpfConfig.BRIGTHNESS_OFFSET_DEFAULT) + (brightness_offset.max / 2)
 
+        // 亮度微调的光照上限:环境光超过此值时,亮度微调按 0% 计算;最右边 = 不限制
+        val offsetLimitSteps = intArrayOf(1, 2, 3, 5, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 7000, 10000)
+        fun offsetLimitText(progress: Int): String {
+            return if (progress >= offsetLimitSteps.size) "不限制" else offsetLimitSteps[progress].toString() + "Lux"
+        }
+        brightness_offset_limit.max = offsetLimitSteps.size
+        val savedOffsetLimit = config.getFloat(SpfConfig.BRIGTHNESS_OFFSET_LIMIT, SpfConfig.BRIGTHNESS_OFFSET_LIMIT_DEFAULT)
+        val savedOffsetLimitIndex = if (savedOffsetLimit < 0) -1 else offsetLimitSteps.indexOfFirst { it >= savedOffsetLimit }
+        brightness_offset_limit.progress = if (savedOffsetLimitIndex < 0) offsetLimitSteps.size else savedOffsetLimitIndex
+        brightness_offset_limit_text.text = offsetLimitText(brightness_offset_limit.progress)
+        brightness_offset_limit.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                brightness_offset_limit_text.text = offsetLimitText(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val progress = seekBar!!.progress
+                val limit = if (progress >= offsetLimitSteps.size) -1f else offsetLimitSteps[progress].toFloat()
+                config.edit().putFloat(SpfConfig.BRIGTHNESS_OFFSET_LIMIT, limit).apply()
+                GlobalStatus.filterRefresh?.run()
+            }
+        })
+
         // 横屏优化
         landscape_optimize.isChecked = config.getBoolean(SpfConfig.LANDSCAPE_OPTIMIZE, SpfConfig.LANDSCAPE_OPTIMIZE_DEFAULT)
         landscape_optimize.setOnClickListener {
@@ -209,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         auto_adjustment.run {
             setOnCheckedChangeListener { _, isChecked ->
                 auto_adjustment_more.visibility = if (isChecked) View.VISIBLE else View.GONE
+                night_mode_card.visibility = if (isChecked) View.VISIBLE else View.GONE
             }
             isChecked = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
 
@@ -228,6 +255,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             auto_adjustment_more.visibility = if (isChecked) View.VISIBLE else View.GONE
+            night_mode_card.visibility = if (isChecked) View.VISIBLE else View.GONE
         }
 
         // 亮度控制通知

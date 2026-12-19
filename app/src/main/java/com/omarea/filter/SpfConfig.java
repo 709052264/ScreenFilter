@@ -7,6 +7,9 @@ public class SpfConfig {
     public static String BRIGTHNESS_OFFSET = "BRIGTHNESS_OFFSET_V3";
     public static int BRIGTHNESS_OFFSET_DEFAULT = 0;
     public static int BRIGTHNESS_OFFSET_LEVELS = 50;
+    // 亮度微调的光照上限(Lux):环境光超过它时亮度微调按 0% 计算,小于 0 表示不限制
+    public static String BRIGTHNESS_OFFSET_LIMIT = "BRIGTHNESS_OFFSET_LIMIT";
+    public static float BRIGTHNESS_OFFSET_LIMIT_DEFAULT = -1;
 
     // 平滑亮度
     public static String SMOOTH_ADJUSTMENT = "SMOOTH_ADJUSTMENT";

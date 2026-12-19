@@ -206,12 +206,54 @@
                             android:textSize="12dp"
                             android:text="100%" />
                     </RelativeLayout>
+
+                    <TextView
+                        style="@style/option_title"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/brightness_offset_limit" />
+
+                    <RelativeLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <SeekBar
+                            android:id="@+id/brightness_offset_limit"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="23"
+                            android:progress="23" />
+
+                        <TextView
+                            android:id="@+id/brightness_offset_limit_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_centerInParent="true"
+                            android:textSize="12dp"
+                            android:text="不限制" />
+                    </RelativeLayout>
+
+                    <TextView
+                        style="@style/option_desc"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/brightness_offset_limit_desc" />
                 </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 夜间模式:和"亮度控制器"一样,单独一张卡片 -->
+        <LinearLayout
+            android:id="@+id/night_mode_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="20dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
                     android:orientation="vertical">
                     <Switch
                         android:id="@+id/dynamic_optimize"
@@ -330,7 +372,6 @@
                         android:layout_marginTop="4dp"
                         android:text="@string/night_schedule_desc" />
                 </LinearLayout>
-            </LinearLayout>
         </LinearLayout>
 
 

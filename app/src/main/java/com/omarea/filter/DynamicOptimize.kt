@@ -170,7 +170,7 @@ class DynamicOptimize {
         }
         val luxValue = if (lux < 0) 0f else lux
         val sampleValue = GlobalStatus.sampleData?.getVitualSample(luxOptimization(luxValue)) ?: return null
-        val staticOffset = config.getInt(SpfConfig.BRIGTHNESS_OFFSET, SpfConfig.BRIGTHNESS_OFFSET_DEFAULT) / 100.0
+        val staticOffset = currentStaticOffset(luxValue, config)
 
         val filterSample = FilterSample()
         val none = nightBrightness(sampleValue, 0.0, 1.0, staticOffset)
@@ -180,12 +180,21 @@ class DynamicOptimize {
         return Pair(alphaNone / 10.0, alphaNight / 10.0)
     }
 
+    // 亮度微调:环境光超过上限时不再微调(按 0% 计算)
+    private fun currentStaticOffset(luxValue: Float, config: SharedPreferences): Double {
+        val limit = config.getFloat(SpfConfig.BRIGTHNESS_OFFSET_LIMIT, SpfConfig.BRIGTHNESS_OFFSET_LIMIT_DEFAULT)
+        if (limit >= 0 && luxValue > limit) {
+            return 0.0
+        }
+        return config.getInt(SpfConfig.BRIGTHNESS_OFFSET, SpfConfig.BRIGTHNESS_OFFSET_DEFAULT) / 100.0
+    }
+
     fun optimizedBrightness(lux: Float, config: SharedPreferences): Int? {
         val luxValue = if (lux < 0) 0f else lux
         val optimizedLux = luxOptimization(luxValue)
 
         // 亮度微调
-        val staticOffset = config.getInt(SpfConfig.BRIGTHNESS_OFFSET, SpfConfig.BRIGTHNESS_OFFSET_DEFAULT) / 100.0
+        val staticOffset = currentStaticOffset(luxValue, config)
         var nightActive = false
 
         // 夜间微调
