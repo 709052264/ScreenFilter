@@ -106,6 +106,13 @@ class SampleEditActivity : AppCompatActivity() {
         // 全屏
         window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
 
+        // 页面里有输入框:进入页面时不自动弹出键盘,弹出键盘时页面整体上移,避免挡住输入框
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+        findViewById<View>(android.R.id.content).run {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
+
         smaple_add.setOnClickListener {
             openSampleCreate()
         }
@@ -178,6 +185,36 @@ class SampleEditActivity : AppCompatActivity() {
                 screen_light_min.progress = screen_light_min.max
             }
         }
+
+        // 最低硬件亮度:右侧的百分比可以直接输入,点键盘的"完成"或点滑块 / 加减按钮后生效
+        val screenLightInputMethod = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val screenLightContent = findViewById<View>(android.R.id.content)
+        screen_light_min_ratio.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitScreenLightInput()
+            }
+        }
+        screen_light_min_ratio.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                commitScreenLightInput()
+                // 让输入框失去焦点并收起键盘
+                screenLightContent.requestFocus()
+                screenLightInputMethod.hideSoftInputFromWindow(screenLightContent.windowToken, 0)
+                true
+            } else {
+                false
+            }
+        }
+        val screenLightLeaveInput = View.OnTouchListener { _, event ->
+            if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                screenLightContent.requestFocus()
+                screenLightInputMethod.hideSoftInputFromWindow(screenLightContent.windowToken, 0)
+            }
+            false
+        }
+        screen_light_min.setOnTouchListener(screenLightLeaveInput)
+        screen_light_minus.setOnTouchListener(screenLightLeaveInput)
+        screen_light_plus.setOnTouchListener(screenLightLeaveInput)
 
         filter_align_start.setOnClickListener {
             val checked = (it as CompoundButton).isChecked
@@ -395,12 +432,31 @@ class SampleEditActivity : AppCompatActivity() {
         }
     }
 
+    // 最低硬件亮度:把输入框里的百分比(0.1 ~ 100)应用到滑块,输入无效时恢复显示
+    private fun commitScreenLightInput() {
+        val percent = screen_light_min_ratio.text.toString().trim().replace(',', '.').toDoubleOrNull()
+        if (percent != null) {
+            var value = Math.round(percent * 10).toInt()
+            if (value < 1) {
+                value = 1
+            }
+            if (value > screen_light_min.max) {
+                value = screen_light_min.max
+            }
+            if (value != screen_light_min.progress) {
+                screen_light_min.progress = value
+            }
+        }
+        screen_light_min_ratio.text = (screen_light_min.progress / 10.0).toString()
+    }
+
     private fun restartFilter() {
         GlobalStatus.filterClose?.run()
         GlobalStatus.filterOpen?.run()
     }
 
     override fun onPause() {
+        commitScreenLightInput()
         filterClose()
         if (hasChange) {
             GlobalStatus.sampleData!!.saveConfig(applicationContext)
