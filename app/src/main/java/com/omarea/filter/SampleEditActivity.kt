@@ -478,19 +478,97 @@ class SampleEditActivity : AppCompatActivity() {
         val filterAlpha = dialogView.findViewById<TextView>(R.id.filter_alpha)
         var currentLux = -1f
 
+        // ---- 数字输入:点右侧的数字可以直接输入,点键盘的"完成"或点其它控件后生效 ----
+        var inputFinished = false
+        val inputMethodManager = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+
+        // 环境光照:整数 lux
+        fun commitLuxInput() {
+            if (inputFinished) {
+                return
+            }
+            val value = sampleLuxValueView.text.toString().trim().toDoubleOrNull()?.let { Math.round(it).toInt() }
+            if (value != null && value >= 0 && value != sampleLuxView.progress) {
+                if (value > sampleLuxView.max) {
+                    sampleLuxView.max = value
+                }
+                // 和拖动滑块一样,屏幕亮度会按样本曲线跟着变
+                sampleLuxView.progress = value
+            }
+            // 输入无效时恢复显示
+            sampleLuxValueView.text = sampleLuxView.progress.toString()
+        }
+
+        // 屏幕亮度:百分比,最多一位小数(滑块的单位是 0.1%)
+        fun commitBrightnessInput() {
+            if (inputFinished) {
+                return
+            }
+            val percent = sampleBrightnessText.text.toString().trim().replace(',', '.').toDoubleOrNull()
+            if (percent != null) {
+                var value = Math.round(percent * 10).toInt()
+                if (value < 1) {
+                    value = 1
+                }
+                if (value > sampleBrightness.max) {
+                    value = sampleBrightness.max
+                }
+                if (value != sampleBrightness.progress) {
+                    sampleBrightness.progress = value
+                }
+            }
+            sampleBrightnessText.text = (sampleBrightness.progress / 10.0).toString()
+        }
+
+        sampleLuxValueView.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitLuxInput()
+            }
+        }
+        sampleBrightnessText.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitBrightnessInput()
+            }
+        }
+        val onInputDone = android.widget.TextView.OnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                commitLuxInput()
+                commitBrightnessInput()
+                // 让输入框失去焦点并收起键盘
+                dialogView.requestFocus()
+                inputMethodManager.hideSoftInputFromWindow(dialogView.windowToken, 0)
+                true
+            } else {
+                false
+            }
+        }
+        sampleLuxValueView.setOnEditorActionListener(onInputDone)
+        sampleBrightnessText.setOnEditorActionListener(onInputDone)
+
         alertDialog = DialogHelper.customDialog(this, dialogView).setCancelable(false)
+
+        // 打开对话框时不要自动弹出键盘;弹出键盘时窗口整体上移,避免挡住输入框
+        alertDialog!!.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+        dialogView.isFocusableInTouchMode = true
+        dialogView.requestFocus()
 
         dialogView.findViewById<View>(R.id.sample_edit_cancel).setOnClickListener {
             // GlobalStatus.sampleData!!.removeSample(sampleBrightness.progress)
+            inputFinished = true
             alertDialog!!.dismiss()
         }
 
         dialogView.findViewById<View>(R.id.sample_save).setOnClickListener {
+            // 保存前先让已输入但还没生效的数字生效
+            commitLuxInput()
+            commitBrightnessInput()
+            inputFinished = true
             GlobalStatus.sampleData!!.replaceSample(sampleLuxView.progress, sampleBrightness.progress)
 
             alertDialog!!.dismiss()
         }
         alertDialog!!.setOnDismissListener {
+            inputFinished = true
             lightSensorManager.stop()
             filterClose()
             updateChart()
@@ -590,6 +668,18 @@ class SampleEditActivity : AppCompatActivity() {
             if (sampleBrightness.progress < sampleLuxView.max) {
                 sampleBrightness.progress += 1
             }
+        }
+
+        // 点滑块和加减按钮时,先收起键盘并让输入框失去焦点(已输入的数字会先生效)
+        val leaveInputOnTouch = View.OnTouchListener { _, event ->
+            if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                dialogView.requestFocus()
+                inputMethodManager.hideSoftInputFromWindow(dialogView.windowToken, 0)
+            }
+            false
+        }
+        listOf(R.id.sample_lux, R.id.sample_brightness, R.id.sample_edit_minus, R.id.sample_edit_plus, R.id.sample_edit_alpha_minus, R.id.sample_edit_alpha_plus).forEach {
+            dialogView.findViewById<View>(it).setOnTouchListener(leaveInputOnTouch)
         }
     }
 }
