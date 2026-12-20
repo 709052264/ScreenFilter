@@ -648,9 +648,12 @@ class SampleEditActivity : AppCompatActivity() {
                         }
                         sampleLuxView.progress = lux.toInt()
 
-                        filterUpdateByLux(lux)?.run {
+                        // 初始亮度和拖动环境光照滑块时保持一致:取样本曲线在这个光照下的亮度
+                        // (不含亮度微调、夜间模式,否则会和样本曲线对不上)
+                        GlobalStatus.sampleData!!.getVitualSample(sampleLuxView.progress)?.run {
                             sampleBrightness.progress = this
                             sampleBrightnessText.text = (this / 10.0).toString()
+                            filterUpdate(this)
 
                             filterLight.text = (GlobalStatus.currentFilterBrightness / 10f).toString() + "%"
                             filterAlpha.text = ((GlobalStatus.currentFilterAlpah * 1000 / FilterViewConfig.FILTER_MAX_ALPHA).toInt() / 10.0).toString() + "%"
