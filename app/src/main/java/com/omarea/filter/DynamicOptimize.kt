@@ -93,90 +93,127 @@ class DynamicOptimize {
         }
     }
 
-    /**
-     * 找到滤镜浓度最接近 target 的亮度值。
-     * 亮度越大浓度越小,所以可以用二分查找。
-     */
-    private fun brightnessForAlpha(filterSample: FilterSample, target: Double): Int {
-        var low = FilterViewConfig.FILTER_BRIGHTNESS_MIN
-        var high = FilterViewConfig.FILTER_BRIGHTNESS_MAX
-        while (low < high) {
-            val mid = (low + high) / 2
-            if ((filterSample.getFilterAlpha(mid) ?: 0) <= target) {
-                high = mid
-            } else {
-                low = mid + 1
-            }
-        }
-        if (low > FilterViewConfig.FILTER_BRIGHTNESS_MIN) {
-            val before = (filterSample.getFilterAlpha(low - 1) ?: 0).toDouble()
-            val current = (filterSample.getFilterAlpha(low) ?: 0).toDouble()
-            if (Math.abs(before - target) < Math.abs(current - target)) {
-                return low - 1
-            }
-        }
-        return low
-    }
-
-    // 夜间模式的计算结果:brightness 是要设置的亮度值;
+    // 夜间模式 / 亮度微调的计算结果:brightness 是要设置的亮度值;
     // alpha 不为 null 时,表示滤镜浓度要用这个精确值(0~1000),因为整数亮度值在低亮度时太粗,凑不出均匀的浓度
     private class NightResult(val brightness: Int, val alpha: Int?)
 
     /**
-     * 夜间模式按强度调整后的最终结果。
+     * 统一的"暗度"刻度,单位和滤镜浓度一样(0~1000),越大越暗:
+     * - 亮度低于"最低硬件亮度"时,硬件亮度固定在最低,靠滤镜变暗,暗度就是滤镜浓度
+     *   (亮度相对最低硬件亮度的比例 -> 浓度,和 FilterViewConfig 的换算一致);
+     * - 亮度达到或高于最低硬件亮度时,没有滤镜,暗度从 0 往负方向延伸(越亮越小),
+     *   每单位亮度对应的暗度变化取浓度曲线的平均斜率,所以从硬件调光过渡到滤镜是连续的。
+     * 在这个刻度上加减,滤镜浓度就是均匀变化的。
+     */
+    private class DarknessScale(private val filterSample: FilterSample, private val minLight: Int, private val slope: Double) {
+        private fun alphaOf(ratio: Double): Double {
+            return (filterSample.getFilterAlpha(ratio) ?: 0).toDouble()
+        }
+
+        // 亮度值对应的暗度
+        fun darkness(brightness: Int): Double {
+            val ratio = brightness.toDouble() / minLight
+            return if (ratio < 1.0) alphaOf(ratio) else -(ratio - 1.0) * slope
+        }
+
+        // 亮度微调(屏幕总亮度的百分比,负数表示变暗)换算成暗度的变化
+        fun offsetShift(staticOffset: Double): Double {
+            return staticOffset * FilterViewConfig.FILTER_BRIGHTNESS_MAX / minLight * slope
+        }
+
+        // 暗度换回亮度值;滤镜起作用时同时给出精确的滤镜浓度
+        fun toResult(darkness: Double): NightResult {
+            val minBrightness = FilterViewConfig.FILTER_BRIGHTNESS_MIN
+            val maxBrightness = FilterViewConfig.FILTER_BRIGHTNESS_MAX
+            if (darkness <= 0.0) {
+                val brightness = Math.round(minLight * (1.0 - darkness / slope)).toInt()
+                return NightResult(brightness.coerceIn(minBrightness, maxBrightness), null)
+            }
+            val lowest = minBrightness.toDouble() / minLight
+            if (darkness >= alphaOf(lowest)) {
+                return NightResult(minBrightness, null)
+            }
+            // 滤镜浓度随亮度比例单调递减,二分查找浓度等于 darkness 的比例
+            var low = lowest
+            var high = 1.0
+            for (i in 0 until 40) {
+                val mid = (low + high) / 2
+                if (alphaOf(mid) > darkness) {
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            val brightness = Math.round(high * minLight).toInt().coerceIn(minBrightness, minLight)
+            return NightResult(brightness, Math.round(darkness).toInt())
+        }
+    }
+
+    /**
+     * 夜间模式强度 + 亮度微调之后的最终结果。
      *
-     * 以前是亮度 × (1 - 压暗幅度 × 强度):亮度到滤镜浓度之间是很不均匀的曲线,
-     * 强度超过约 159% 时结果小于 0 被夹到最低亮度(160%~200% 全一样),
-     * 中间每调一格界面上的滤镜浓度变化也忽大忽小。
-     *
-     * 现在在滤镜浓度上线性调整:设"没有夜间模式"的浓度为 A0,"强度 100%"的浓度为 A1,
-     * 强度 s 时的浓度 = A0 + (A1 - A0) × s。
-     * 所以 100% 和以前完全一致,0% 不压暗,50% 是夜间模式增加浓度的一半,200% 是两倍
-     * (浓度到达滤镜能达到的最大值之后不会再增加)。
+     * 以前亮度微调是直接从屏幕亮度里减去几个百分点:样本亮度本来就很低时,
+     * 稍微多调一点就减到负数被夹到最低亮度,滤镜浓度一下子到最大;夜间强度在"最低硬件亮度"小于 100% 时
+     * 也只是把亮度按比例缩小。现在都在滤镜浓度上线性调整:
+     *   暗度 = 没有夜间模式的暗度 + (强度 100% 的暗度 - 没有夜间模式的暗度) × 强度 - 亮度微调
+     * 强度 100% 且没有亮度微调时,和以前完全一致;没有任何调整时原样返回。
      */
     private fun nightBrightness(sampleValue: Int, baseDim: Double, strength: Double, staticOffset: Double): NightResult {
-        val staticAdd = FilterViewConfig.FILTER_BRIGHTNESS_MAX * staticOffset
-        val none = clampBrightness((sampleValue + staticAdd).toInt())
-        if (baseDim <= 0.0 || strength <= 0.0) {
+        val maxBrightness = FilterViewConfig.FILTER_BRIGHTNESS_MAX
+        val nightOn = baseDim > 0.0 && strength > 0.0
+        val none = clampBrightness(sampleValue)
+        if (!nightOn && staticOffset == 0.0) {
             return NightResult(none, null)
         }
-        val full = clampBrightness((sampleValue * (1.0 - baseDim) + staticAdd).toInt())
-        if (strength == 1.0) {
+        val full = clampBrightness((sampleValue * (1.0 - baseDim)).toInt())
+        if (nightOn && staticOffset == 0.0 && strength == 1.0) {
             return NightResult(full, null)
         }
 
-        if (GlobalStatus.sampleData?.getScreenMinLight() == FilterViewConfig.FILTER_BRIGHTNESS_MAX) {
-            // 纯滤镜模式:亮度只通过滤镜浓度体现,按浓度线性调整
-            val filterSample = FilterSample()
-            val alphaNone = filterSample.getFilterAlpha(none)
-            val alphaFull = filterSample.getFilterAlpha(full)
-            val alphaMax = filterSample.getFilterAlpha(FilterViewConfig.FILTER_BRIGHTNESS_MIN)
-            if (alphaNone != null && alphaFull != null && alphaMax != null) {
-                val target = (alphaNone + (alphaFull - alphaNone) * strength).coerceIn(0.0, alphaMax.toDouble())
-                return NightResult(brightnessForAlpha(filterSample, target), Math.round(target).toInt())
-            }
+        val filterSample = FilterSample()
+        val minLight = (GlobalStatus.sampleData?.getScreenMinLight() ?: maxBrightness).coerceIn(1, maxBrightness)
+        val alphaLow = filterSample.getFilterAlpha(0.1)
+        val alphaHigh = filterSample.getFilterAlpha(0.5)
+        if (alphaLow == null || alphaHigh == null || alphaLow <= alphaHigh) {
+            // 没有滤镜校准数据:退回亮度直接计算
+            val multiplier = if (nightOn) nightMultiplier(baseDim, strength) else 1.0
+            return NightResult(clampBrightness((sampleValue * multiplier + maxBrightness * staticOffset).toInt()), null)
         }
-        // 用硬件亮度调光的模式:亮度本身就是线性的,按相同比例变化
-        return NightResult(clampBrightness((sampleValue * nightMultiplier(baseDim, strength) + staticAdd).toInt()), null)
+        val scale = DarknessScale(filterSample, minLight, (alphaLow - alphaHigh) / 0.4)
+        val shift = scale.offsetShift(staticOffset)
+        val darknessNone = scale.darkness(none) - shift
+        if (!nightOn) {
+            return scale.toResult(darknessNone)
+        }
+        val darknessFull = scale.darkness(full) - shift
+        return scale.toResult(darknessNone + (darknessFull - darknessNone) * strength)
+    }
+
+    // 滤镜浓度(0~1000):有精确值用精确值,否则按亮度换算
+    private fun densityOf(result: NightResult, minLight: Int, filterSample: FilterSample): Double {
+        result.alpha?.let { return it.toDouble() }
+        val ratio = result.brightness.toDouble() / minLight
+        return if (ratio < 1.0) (filterSample.getFilterAlpha(ratio) ?: 0).toDouble() else 0.0
     }
 
     /**
      * 界面显示用:当前光照下,夜间模式关闭 / 按当前强度开启时的滤镜浓度(0~100)。
-     * 只有"屏幕最低亮度 = 1000"(纯滤镜模式)才能用浓度表示,其它情况返回 null。
+     * 两种情况都没有滤镜(只用硬件调光)时返回 null。
      */
     fun nightDensity(lux: Float, config: SharedPreferences): Pair<Double, Double>? {
-        if (GlobalStatus.sampleData?.getScreenMinLight() != FilterViewConfig.FILTER_BRIGHTNESS_MAX) {
-            return null
-        }
         val luxValue = if (lux < 0) 0f else lux
         val sampleValue = GlobalStatus.sampleData?.getVitualSample(luxOptimization(luxValue)) ?: return null
         val staticOffset = currentStaticOffset(luxValue, config)
 
         val filterSample = FilterSample()
+        val minLight = (GlobalStatus.sampleData?.getScreenMinLight() ?: FilterViewConfig.FILTER_BRIGHTNESS_MAX).coerceIn(1, FilterViewConfig.FILTER_BRIGHTNESS_MAX)
         val none = nightBrightness(sampleValue, 0.0, 1.0, staticOffset)
         val withNight = nightBrightness(sampleValue, currentBaseDim(config), NightScheduleConfig.getStrength(config), staticOffset)
-        val alphaNone = none.alpha ?: filterSample.getFilterAlpha(none.brightness) ?: return null
-        val alphaNight = withNight.alpha ?: filterSample.getFilterAlpha(withNight.brightness) ?: return null
+        val alphaNone = densityOf(none, minLight, filterSample)
+        val alphaNight = densityOf(withNight, minLight, filterSample)
+        if (alphaNone <= 0.0 && alphaNight <= 0.0) {
+            return null
+        }
         return Pair(alphaNone / 10.0, alphaNight / 10.0)
     }
 

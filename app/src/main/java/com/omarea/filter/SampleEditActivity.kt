@@ -72,6 +72,8 @@ class SampleEditActivity : AppCompatActivity() {
     }
 
     private fun filterUpdate(screenBrightness: Int) {
+        // 手动预览这个亮度:不要用夜间模式 / 亮度微调算出的精确浓度,按样本曲线显示
+        GlobalStatus.alphaOverride = null
         GlobalStatus.filterManualBrightness = screenBrightness
         GlobalStatus.filterManualUpdate?.run()
     }
