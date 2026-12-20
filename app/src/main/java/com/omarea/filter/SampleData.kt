@@ -230,6 +230,23 @@ class SampleData(private val context: Context) {
     }
 
     /**
+     * 用一组新样本替换 [fromLux, toLux] 范围内的全部样本(曲线分段使用)。
+     * 范围外与新样本冲突的旧样本(亮度没有保持从小到大)会被移除。
+     */
+    fun replaceRange(fromLux: Int, toLux: Int, newSamples: Map<Int, Int>) {
+        if (newSamples.isEmpty()) {
+            return
+        }
+        samples.keys.filter { it >= fromLux && it <= toLux }.forEach { samples.remove(it) }
+        val sortedLux = newSamples.keys.sorted()
+        val firstBrightness = newSamples[sortedLux.first()]!!
+        val lastBrightness = newSamples[sortedLux.last()]!!
+        samples.filter { (it.key < fromLux && it.value >= firstBrightness) || (it.key > toLux && it.value <= lastBrightness) }
+                .keys.forEach { samples.remove(it) }
+        samples.putAll(newSamples)
+    }
+
+    /**
      * 获取样本（）
      */
     fun getSample(lux: Int): Int {

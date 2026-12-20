@@ -287,6 +287,16 @@
                     android:layout_width="wrap_content"
                     android:text="@string/smaple_clear"
                     android:textSize="12dp" />
+
+                <Button
+                    android:textColor="@color/colorAccent"
+                    android:id="@+id/btn_curve_segments"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="10dp"
+                    style="@style/SceneButton"
+                    android:layout_width="wrap_content"
+                    android:text="曲线分段"
+                    android:textSize="12dp" />
             </LinearLayout>
 
             <LinearLayout

@@ -126,6 +126,9 @@ class SampleEditActivity : AppCompatActivity() {
             })
         }
 
+        // 曲线分段
+        btn_curve_segments.setOnClickListener { openCurveSegments() }
+
         // 导入 / 导出样本数据
         btn_sample_export.setOnClickListener { startSampleExport() }
         btn_sample_import.setOnClickListener { startSampleImport() }
@@ -450,6 +453,156 @@ class SampleEditActivity : AppCompatActivity() {
             }
         }
         screen_light_min_ratio.setText((screen_light_min.progress / 10.0).toString())
+    }
+
+    /**
+     * 曲线分段:编辑拐点(光照, 亮度),两个拐点之间按斜率均匀生成样本点
+     */
+    private fun openCurveSegments() {
+        val dialogView = layoutInflater.inflate(R.layout.curve_segment_edit, null)
+        val rowsView = dialogView.findViewById<android.widget.LinearLayout>(R.id.segment_rows)
+        val fillLogView = dialogView.findViewById<android.widget.CheckBox>(R.id.segment_fill_log)
+        val axisLogView = dialogView.findViewById<android.widget.CheckBox>(R.id.segment_axis_log)
+        val countView = dialogView.findViewById<android.widget.EditText>(R.id.segment_count)
+        var segmentDialog: DialogHelper.DialogWrap? = null
+
+        fillLogView.isChecked = CurveSegments.isLogFill(config)
+        axisLogView.isChecked = CurveSegments.isLogAxis(config)
+        countView.setText("3")
+
+        // 解析一行:光照取整,亮度(%)换算成 0.1% 单位;无法解析返回 null
+        fun parseRow(row: View): CurveSegments.Point? {
+            val lux = row.findViewById<android.widget.EditText>(R.id.segment_lux).text.toString().trim().toDoubleOrNull()
+            val percent = row.findViewById<android.widget.EditText>(R.id.segment_brightness).text.toString().trim().replace(',', '.').toDoubleOrNull()
+            if (lux == null || percent == null) {
+                return null
+            }
+            return CurveSegments.Point(Math.round(lux).toInt(), Math.round(percent * 10).toInt())
+        }
+
+        // 实时显示每一段的斜率
+        fun refreshSlopes() {
+            var previous: CurveSegments.Point? = null
+            for (i in 0 until rowsView.childCount) {
+                val row = rowsView.getChildAt(i)
+                val current = parseRow(row)
+                val last = previous
+                row.findViewById<TextView>(R.id.segment_slope).text = if (i == 0) {
+                    "起点"
+                } else if (last != null && current != null && current.lux > last.lux) {
+                    CurveSegments.slopeText(last, current)
+                } else {
+                    ""
+                }
+                if (current != null) {
+                    previous = current
+                }
+            }
+        }
+
+        fun addRow(lux: String, percent: String) {
+            val row = layoutInflater.inflate(R.layout.curve_segment_row, rowsView, false)
+            val luxInput = row.findViewById<android.widget.EditText>(R.id.segment_lux)
+            val brightnessInput = row.findViewById<android.widget.EditText>(R.id.segment_brightness)
+            luxInput.setText(lux)
+            brightnessInput.setText(percent)
+            val watcher = object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                }
+
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                }
+
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    refreshSlopes()
+                }
+            }
+            luxInput.addTextChangedListener(watcher)
+            brightnessInput.addTextChangedListener(watcher)
+            row.findViewById<View>(R.id.segment_remove).setOnClickListener {
+                rowsView.removeView(row)
+                refreshSlopes()
+            }
+            rowsView.addView(row)
+            refreshSlopes()
+        }
+
+        fun fillRows(points: List<CurveSegments.Point>) {
+            rowsView.removeAllViews()
+            for (point in points) {
+                addRow(point.lux.toString(), (point.brightness / 10.0).toString())
+            }
+        }
+
+        // 打开时:有保存过的拐点就用它,没有就从当前样本估算 3 段
+        val saved = CurveSegments.load(config)
+        val initial = if (saved.size >= 2) saved else CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), 3, fillLogView.isChecked)
+        if (initial.size >= 2) {
+            fillRows(initial)
+        } else {
+            addRow("", "")
+            addRow("", "")
+        }
+
+        dialogView.findViewById<View>(R.id.segment_add_row).setOnClickListener {
+            addRow("", "")
+        }
+        dialogView.findViewById<View>(R.id.segment_estimate).setOnClickListener {
+            val count = (countView.text.toString().trim().toIntOrNull() ?: 3).coerceIn(1, 8)
+            val points = CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), count, fillLogView.isChecked)
+            if (points.size < 2) {
+                Toast.makeText(this, "样本太少,没法估算", Toast.LENGTH_SHORT).show()
+            } else {
+                countView.setText(count.toString())
+                fillRows(points)
+            }
+        }
+        axisLogView.setOnCheckedChangeListener { _, isChecked ->
+            config.edit().putBoolean(CurveSegments.KEY_LOG_AXIS, isChecked).apply()
+            sample_chart.invalidate()
+        }
+        dialogView.findViewById<View>(R.id.segment_cancel).setOnClickListener {
+            segmentDialog?.dismiss()
+        }
+        dialogView.findViewById<View>(R.id.segment_apply).setOnClickListener {
+            val parsed = ArrayList<CurveSegments.Point>()
+            var invalid = false
+            for (i in 0 until rowsView.childCount) {
+                val row = rowsView.getChildAt(i)
+                val luxText = row.findViewById<android.widget.EditText>(R.id.segment_lux).text.toString().trim()
+                val brightnessText = row.findViewById<android.widget.EditText>(R.id.segment_brightness).text.toString().trim()
+                if (luxText.isEmpty() && brightnessText.isEmpty()) {
+                    continue
+                }
+                val point = parseRow(row)
+                if (point == null) {
+                    invalid = true
+                } else {
+                    parsed.add(point)
+                }
+            }
+            val points = parsed.sortedBy { it.lux }
+            val error = if (invalid) "有拐点的光照或亮度不是数字" else CurveSegments.validate(points)
+            if (error != null) {
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+            } else {
+                val generated = CurveSegments.generate(points, fillLogView.isChecked)
+                GlobalStatus.sampleData!!.replaceRange(points.first().lux, points.last().lux, generated)
+                CurveSegments.save(config, points)
+                config.edit().putBoolean(CurveSegments.KEY_LOG_FILL, fillLogView.isChecked).apply()
+                hasChange = true
+                updateChart()
+                Toast.makeText(this, "已生成 " + generated.size + " 个样本点", Toast.LENGTH_SHORT).show()
+                segmentDialog?.dismiss()
+            }
+        }
+
+        val shownDialog = DialogHelper.customDialog(this, dialogView)
+        segmentDialog = shownDialog
+        // 打开时不要自动弹出键盘;弹出键盘时窗口整体缩小,避免挡住输入框
+        shownDialog.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialogView.isFocusableInTouchMode = true
+        dialogView.requestFocus()
     }
 
     private fun restartFilter() {
