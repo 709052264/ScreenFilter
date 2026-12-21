@@ -468,7 +468,6 @@ class SampleEditActivity : AppCompatActivity() {
 
         fillLogView.isChecked = CurveSegments.isLogFill(config)
         axisLogView.isChecked = CurveSegments.isLogAxis(config)
-        countView.setText("3")
 
         // 解析一行:光照取整,亮度(%)换算成 0.1% 单位;无法解析返回 null
         fun parseRow(row: View): CurveSegments.Point? {
@@ -534,28 +533,49 @@ class SampleEditActivity : AppCompatActivity() {
             }
         }
 
-        // 打开时:有保存过的拐点就用它,没有就从当前样本估算 3 段
+        // 按当前样本重新估算全部拐点(分段数最多 12,样本太少时按能分的最多段数)
+        fun runEstimate(count: Int) {
+            val points = CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), count, fillLogView.isChecked)
+            if (points.size < 2) {
+                Toast.makeText(this, "样本太少,没法估算", Toast.LENGTH_SHORT).show()
+            } else {
+                countView.setText((points.size - 1).toString())
+                fillRows(points)
+            }
+        }
+
+        fun readCount(): Int {
+            return (countView.text.toString().trim().toIntOrNull() ?: 5).coerceIn(1, 12)
+        }
+
+        // 打开时:有保存过的拐点就用它,没有就从当前样本估算 5 段
         val saved = CurveSegments.load(config)
-        val initial = if (saved.size >= 2) saved else CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), 3, fillLogView.isChecked)
-        if (initial.size >= 2) {
-            fillRows(initial)
+        if (saved.size >= 2) {
+            fillRows(saved)
+            countView.setText((saved.size - 1).toString())
         } else {
-            addRow("", "")
-            addRow("", "")
+            countView.setText("5")
+            val initial = CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), 5, fillLogView.isChecked)
+            if (initial.size >= 2) {
+                fillRows(initial)
+                countView.setText((initial.size - 1).toString())
+            } else {
+                addRow("", "")
+                addRow("", "")
+            }
         }
 
         dialogView.findViewById<View>(R.id.segment_add_row).setOnClickListener {
             addRow("", "")
         }
         dialogView.findViewById<View>(R.id.segment_estimate).setOnClickListener {
-            val count = (countView.text.toString().trim().toIntOrNull() ?: 3).coerceIn(1, 8)
-            val points = CurveSegments.estimate(GlobalStatus.sampleData!!.getAllSamples(), count, fillLogView.isChecked)
-            if (points.size < 2) {
-                Toast.makeText(this, "样本太少,没法估算", Toast.LENGTH_SHORT).show()
-            } else {
-                countView.setText(count.toString())
-                fillRows(points)
-            }
+            runEstimate(readCount())
+        }
+        dialogView.findViewById<View>(R.id.segment_count_minus).setOnClickListener {
+            runEstimate(readCount() - 1)
+        }
+        dialogView.findViewById<View>(R.id.segment_count_plus).setOnClickListener {
+            runEstimate(readCount() + 1)
         }
         axisLogView.setOnCheckedChangeListener { _, isChecked ->
             config.edit().putBoolean(CurveSegments.KEY_LOG_AXIS, isChecked).apply()

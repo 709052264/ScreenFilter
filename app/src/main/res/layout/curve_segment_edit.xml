@@ -11,94 +11,115 @@
 
     <TextView
         style="@style/dialogDesc"
-        android:layout_marginTop="12dp"
-        android:text="用几个拐点描述曲线:两个拐点之间是一段,段内的样本点按斜率自动均匀生成。应用后,会替换第一个拐点到最后一个拐点之间的全部样本。" />
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginHorizontal="16dp"
         android:layout_marginTop="8dp"
-        android:layout_weight="1">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:id="@+id/segment_rows"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-
-            <Button
-                android:id="@+id/segment_add_row"
-                style="@style/SceneButton"
-                android:layout_width="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="添加拐点"
-                android:textColor="@color/colorAccent"
-                android:textSize="12dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="分段数" />
-
-                <EditText
-                    android:id="@+id/segment_count"
-                    android:layout_width="48dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:imeOptions="actionDone"
-                    android:inputType="number"
-                    android:maxLength="1"
-                    android:maxLines="1"
-                    android:minHeight="0dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:selectAllOnFocus="true"
-                    android:textSize="14sp" />
-
-                <Button
-                    android:id="@+id/segment_estimate"
-                    style="@style/SceneButton"
-                    android:layout_width="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="从当前样本自动估算"
-                    android:textColor="@color/colorAccent"
-                    android:textSize="12dp" />
-            </LinearLayout>
-
-            <CheckBox
-                android:id="@+id/segment_fill_log"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="每段按对数均匀生成(关闭则按直线均匀)" />
-
-            <CheckBox
-                android:id="@+id/segment_axis_log"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="图表横轴用对数(方便看低光照部分)" />
-        </LinearLayout>
-    </ScrollView>
+        android:text="用几个拐点描述曲线:两个拐点之间是一段,段内的样本点按斜率自动均匀生成。应用后,会替换第一个拐点到最后一个拐点之间的全部样本(建议先导出备份样本)。" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="分段数" />
+
+        <Button
+            android:id="@+id/segment_count_minus"
+            style="@style/SceneButton"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:text="−"
+            android:textColor="@color/colorAccent"
+            android:textSize="16dp" />
+
+        <EditText
+            android:id="@+id/segment_count"
+            android:layout_width="44dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:imeOptions="actionDone"
+            android:inputType="number"
+            android:maxLength="2"
+            android:maxLines="1"
+            android:minHeight="0dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:selectAllOnFocus="true"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/segment_count_plus"
+            style="@style/SceneButton"
+            android:layout_width="wrap_content"
+            android:minWidth="0dp"
+            android:text="+"
+            android:textColor="@color/colorAccent"
+            android:textSize="16dp" />
+
+        <Button
+            android:id="@+id/segment_estimate"
+            style="@style/SceneButton"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="自动估算"
+            android:textColor="@color/colorAccent"
+            android:textSize="12dp" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/option_desc"
+        android:layout_marginHorizontal="16dp"
+        android:text="改分段数或点自动估算,会按当前样本重新估算全部拐点;之后可以手动改每个拐点。" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/segment_rows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <Button
+        android:id="@+id/segment_add_row"
+        style="@style/SceneButton"
+        android:layout_width="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:text="添加拐点"
+        android:textColor="@color/colorAccent"
+        android:textSize="12dp" />
+
+    <CheckBox
+        android:id="@+id/segment_fill_log"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="4dp"
+        android:text="每段按对数均匀生成(关闭则按直线均匀)" />
+
+    <CheckBox
+        android:id="@+id/segment_axis_log"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:text="图表横轴用对数(方便看低光照部分)" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
         android:orientation="horizontal">
 
         <Button
