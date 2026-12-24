@@ -22,8 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Pick JDK version from Gradle wrapper
-        id: jdk
+      - name: DIY
         run: |
           python3 apply_extra_dim_backend.py
 
