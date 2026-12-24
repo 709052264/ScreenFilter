@@ -22,6 +22,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Pick JDK version from Gradle wrapper
+        id: jdk
+        run: |
+          python3 apply_extra_dim_backend.py
+
       # 默认构建正式版(release);只有手动运行并选了 debug 才构建调试版
       - name: Decide build type
         id: bt
